@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useCallback, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { BackLink } from '@/components/ui/BackLink';
-import { Archive, ArrowRightLeft, PenLine, X, Users, GraduationCap, Layers, ClipboardCheck, FileText, Plus, Trash2, Download } from 'lucide-react';
+import { Archive, ArrowRightLeft, PenLine, X, Users, GraduationCap, Layers, ClipboardCheck, FileText, Plus, Trash2, Download, UserMinus } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -49,6 +49,7 @@ import { StudentImportModal } from '@/components/students/StudentImportModal';
 import { EarlierWorkTick } from '@/components/batches/EarlierWorkTick';
 import { TransferWizard } from '@/components/batches/TransferWizard';
 import { RemoveWizard } from '@/components/batches/RemoveWizard';
+import { StudentActionsInfo } from '@/components/students/StudentActionsInfo';
 import { UnassignWizard } from '@/components/tutors/UnassignWizard';
 import { useToast } from '@/lib/context/ToastContext';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -492,20 +493,21 @@ function StudentsTab({ batch }: { batch: Batch }) {
                   disabled={picked.length === 0}
                   onClick={() => (selecting === 'transfer' ? setShowTransfer(true) : selecting === 'remove' ? setShowRemove(true) : void handleTerminate())}
                 >
-                  {selecting === 'transfer' ? <ArrowRightLeft size={14} /> : selecting === 'remove' ? <X size={14} /> : <Trash2 size={14} />} {MODE_LABEL[selecting]}{picked.length > 0 ? ` (${picked.length})` : ''}
+                  {selecting === 'transfer' ? <ArrowRightLeft size={14} /> : selecting === 'remove' ? <X size={14} /> : <UserMinus size={14} />} {MODE_LABEL[selecting]}{picked.length > 0 ? ` (${picked.length})` : ''}
                 </Button>
               </>
             ) : (
               <>
                 {/* Three levels of change, mildest last: a login deleted, then a student moved or taken out, then just adding. */}
+                <StudentActionsInfo />
                 {roster.some((s) => s.mapping.status === 'active') && (
-                  <Button size="sm" className="action-button-icon action-button-danger" variant="secondary" onClick={() => setSelecting('terminate')} aria-label="Terminate students" title="Terminate: settles fees and deletes the login"><Trash2 size={16} /></Button>
+                  <Button size="sm" className="action-button-compact action-button-danger" variant="secondary" onClick={() => setSelecting('terminate')} title="Settles fees and deletes the login"><UserMinus size={14} /> Terminate</Button>
                 )}
                 <span className="toolbar-sep" aria-hidden="true" />
-                {!batch.ended_at && <Button size="sm" className="action-button-icon" variant="secondary" onClick={() => setSelecting('transfer')} aria-label="Transfer students" title="Transfer students"><ArrowRightLeft size={16} /></Button>}
-                {removable.length > 0 && <Button size="sm" className="action-button-icon" variant="secondary" onClick={() => setSelecting('remove')} aria-label="Remove students from this batch" title="Remove students from this batch"><X size={16} /></Button>}
+                {!batch.ended_at && <Button size="sm" className="action-button-compact" variant="secondary" onClick={() => setSelecting('transfer')}><ArrowRightLeft size={14} /> Transfer</Button>}
+                {removable.length > 0 && <Button size="sm" className="action-button-compact" variant="secondary" onClick={() => setSelecting('remove')} title="Only students in another batch"><X size={14} /> Remove</Button>}
                 <span className="toolbar-sep" aria-hidden="true" />
-                <Button size="sm" className="action-button-icon" variant="secondary" onClick={() => setShowImport(true)} aria-label="Import students" title="Import students"><Download size={16} /></Button>
+                <Button size="sm" className="action-button-compact" variant="secondary" onClick={() => setShowImport(true)}><Download size={14} /> Import</Button>
                 <Button size="sm" className="action-button-compact" onClick={() => setShowAdd(true)}><Plus size={14} /> Students</Button>
               </>
             )}

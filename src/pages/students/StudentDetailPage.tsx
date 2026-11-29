@@ -16,6 +16,7 @@ import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/Table';
 import { StudentLoginCard } from '@/components/students/StudentLoginCard';
 import { StudentAttendance } from '@/components/attendance/StudentAttendance';
 import { StudentIdChip } from '@/components/students/StudentLink';
+import { StudentActionsInfo } from '@/components/students/StudentActionsInfo';
 import { Badge } from '@/components/ui/Badge';
 import { ClaimActions } from '@/components/finance/ClaimActions';
 import { getStudentById, getStudentBatches, getFeesByStudent, getFeePaymentLogsByStudent, getPendingClaims, terminateEnrolment, updateJoinDate, setStudentFee, getStudentDeletionCounts, deleteStudent } from '@/lib/supabase';
@@ -233,6 +234,7 @@ export default function StudentDetailPage() {
       <div className="detail-topbar">
         <BackLink fallback="/students" />
         <div className="flex items-center gap-2">
+          <StudentActionsInfo />
           <Link to={`/students/${student.id}/edit`}>
             <Button variant="outline" className="action-button-compact"><PenLine size={14} /> Edit</Button>
           </Link>
