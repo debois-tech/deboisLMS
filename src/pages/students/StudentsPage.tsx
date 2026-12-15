@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Users, Upload, Search } from 'lucide-react';
+import { Plus, Users, Upload, Download, Search } from 'lucide-react';
 import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { BatchFilter, BatchPills } from '@/components/ui/BatchSelect';
@@ -20,6 +20,9 @@ import type { BulkLoginResult } from '@/lib/supabase';
 import type { Student, Batch, BatchStudentMapping, MappingStatus } from '@/lib/types';
 import { useToast } from '@/lib/context/ToastContext';
 import { useAuth } from '@/lib/context/AuthContext';
+import { buildStudentsCsv, downloadCsv } from '@/lib/utils/csvExport';
+import { toDateValue } from '@/lib/utils/date';
+import { errorMessage } from '@/lib/utils/errors';
 
 const NO_BATCH = 'none';
 
@@ -73,6 +76,7 @@ export default function StudentsPage() {
   const [enrolment, setEnrolment] = useState<EnrolmentTab>('active');
   const [view, setView] = useState<StudentView>('live');
   const [showImport, setShowImport] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [bulkLogins, setBulkLogins] = useState<BulkLoginResult | null>(null);
   const { showToast } = useToast();
   const { isDeveloper } = useAuth();
@@ -148,6 +152,20 @@ export default function StudentsPage() {
     setSelectedBatchId(null);
   };
 
+  const handleExport = () => {
+    if (filteredStudents.length === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const status = (ENROLMENT_TABS.find((tab) => tab.value === enrolment)?.label ?? enrolment).toLowerCase();
+      downloadCsv(`students_${status}_${toDateValue(new Date())}.csv`, buildStudentsCsv(filteredStudents));
+      showToast(`Exported ${filteredStudents.length} ${filteredStudents.length === 1 ? 'student' : 'students'}`);
+    } catch (err) {
+      showToast(errorMessage(err, 'Could not export students'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // The batch is chosen in the dialog, so there is nothing to resolve and no way
   // for two live batches under one programme to be ambiguous.
   const handleImport = async (
@@ -188,6 +206,15 @@ export default function StudentsPage() {
         action={
           <div className="flex flex-wrap justify-end gap-2">
             <Button className="action-button-compact" variant="secondary" onClick={() => setShowImport(true)}><Upload size={16} />Import</Button>
+            <Button
+              className="action-button-compact"
+              variant="secondary"
+              onClick={handleExport}
+              loading={exporting}
+              disabled={filteredStudents.length === 0}
+            >
+              <Download size={16} />Export
+            </Button>
             <Link to="/students/new"><Button className="action-button-compact"><Plus size={16} />Add Student</Button></Link>
           </div>
         }
