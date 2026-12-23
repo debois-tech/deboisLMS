@@ -11,7 +11,7 @@ import {
   uploadMaterials,
 } from '@/lib/supabase';
 import type { LinkItem, Material } from '@/lib/types';
-import { linkEmbed, linkImage, linkLabel } from '@/lib/utils/links';
+import { linkImage, linkLabel } from '@/lib/utils/links';
 import { ACCEPTED_FILE_ACCEPT, ACCEPTED_TYPES, extensionOf, fileTypeLabel } from '@/lib/utils/files';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
@@ -119,20 +119,22 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly, links }: Assi
       <div className="assignment-files">
         <CardHeader title="Attachments" />
         {error && <p className="assignment-files-empty">{error}</p>}
-        <ul className="attach-grid">
-          {links?.map((link, at) => <LinkTile key={at} link={link} />)}
+        <ul className="attach-list">
+          {links?.map((link, at) => <LinkCard key={at} link={link} />)}
           {files.map((file) => {
             const kind = fileTypeLabel(file.mime_type, file.storage_path ?? '');
             const Icon = FILE_ICONS[kind] ?? File;
             return (
-              <li key={file.id} className="attach-tile">
-                <button type="button" className="attach-preview" onClick={() => setOpen(file)} aria-label={`Open ${file.title}`}>
-                  <FilePreview material={file} fallback={<Icon size={36} />} />
+              <li key={file.id}>
+                <button type="button" className="attach-card" onClick={() => setOpen(file)}>
+                  <span className="attach-thumb">
+                    <FilePreview material={file} fallback={<Icon size={24} />} />
+                  </span>
+                  <span className="attach-card-text">
+                    <span className="attach-name">{file.title}</span>
+                    <span className="attach-kind">{kind}{file.size_bytes ? ` · ${formatFileSize(Number(file.size_bytes))}` : ''}</span>
+                  </span>
                 </button>
-                <p className="attach-meta">
-                  <span className="attach-kind">{kind}{file.size_bytes ? ` · ${formatFileSize(Number(file.size_bytes))}` : ''}</span>
-                  <span className="attach-name">{file.title}</span>
-                </p>
               </li>
             );
           })}
@@ -209,29 +211,24 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly, links }: Assi
   );
 }
 
-/** A live frame for Google files and YouTube, a card for any other link. */
-function LinkTile({ link }: { link: LinkItem }) {
-  const embed = linkEmbed(link.url);
+/** A compact preview card, as chat apps show a link. */
+function LinkCard({ link }: { link: LinkItem }) {
   const label = linkLabel(link.url);
-  const name = link.name || label;
   const image = linkImage(link.url);
   const [broken, setBroken] = useState(false);
 
   return (
-    <li className={`attach-tile ${embed ? 'is-wide' : ''}`}>
-      {embed ? (
-        <iframe src={embed} title={name} className="attach-frame" loading="lazy" allow="fullscreen" />
-      ) : (
-        <a href={link.url} target="_blank" rel="noreferrer" className="attach-preview" aria-label={`Open ${name}`}>
-          {image && !broken ? <img src={image} alt="" onError={() => setBroken(true)} /> : <Link2 size={36} />}
-        </a>
-      )}
-      <p className="attach-meta">
-        <span className="attach-kind">{label}</span>
-        <a href={link.url} target="_blank" rel="noreferrer" className="attach-name">
-          {name} <ExternalLink size={13} className="shrink-0" />
-        </a>
-      </p>
+    <li>
+      <a href={link.url} target="_blank" rel="noreferrer" className="attach-card">
+        <span className="attach-thumb">
+          {image && !broken ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <Link2 size={24} />}
+        </span>
+        <span className="attach-card-text">
+          <span className="attach-name">{link.name || label}</span>
+          <span className="attach-kind">{label}</span>
+        </span>
+        <ExternalLink size={15} className="shrink-0" />
+      </a>
     </li>
   );
 }

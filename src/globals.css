@@ -3659,20 +3659,17 @@ body:has([role="dialog"]) .notice-chip { display: none; }
   .link-row > input:nth-child(2) { grid-row: 2; }
 }
 
-.attach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem; list-style: none; }
-.attach-tile { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); }
-.attach-tile.is-wide { grid-column: 1 / -1; }
-.attach-preview { display: flex; align-items: center; justify-content: center; height: 10rem; overflow: hidden; background: var(--bg-elevated); color: var(--primary); cursor: pointer; }
-.attach-preview canvas { align-self: flex-start; width: 100%; }
-.attach-preview img { width: 100%; height: 100%; object-fit: cover; }
-.attach-text { align-self: stretch; width: 100%; overflow: hidden; padding: 0.625rem 0.75rem; text-align: left; font: 0.625rem/1.5 ui-monospace, monospace; white-space: pre-wrap; color: var(--text-secondary); }
-.attach-preview:hover { background: var(--bg-overlay); }
-.attach-preview:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.attach-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; background: var(--bg-elevated); }
-.attach-meta { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; padding: 0.625rem 0.75rem; border-top: 1px solid var(--border); }
+.attach-list { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; }
+.attach-card { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding-right: 0.75rem; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-muted); text-align: left; cursor: pointer; }
+.attach-card:hover { background: var(--bg-elevated); }
+.attach-card:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.attach-thumb { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 7rem; height: 4.5rem; overflow: hidden; background: var(--bg-elevated); color: var(--primary); }
+.attach-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.attach-thumb canvas { align-self: flex-start; width: 100%; }
+.attach-text { align-self: stretch; width: 100%; overflow: hidden; padding: 0.375rem; font: 0.3125rem/1.5 ui-monospace, monospace; white-space: pre-wrap; color: var(--text-secondary); }
+.attach-card-text { display: flex; flex: 1; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .attach-kind { font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 .attach-name { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; }
-a.attach-name:hover { color: var(--primary); }
 
 .assignment-detail {
   display: flex;

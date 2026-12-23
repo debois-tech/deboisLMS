@@ -42,30 +42,22 @@ export function linkLabel(value: string): string {
   return host;
 }
 
-/** GitHub's own preview picture of a repo. Other sites offer none a browser can read. */
+/** A small preview picture for Google files, YouTube and GitHub repos. Other sites offer none a browser can read. */
 export function linkImage(value: string): string | undefined {
-  const { hostname, pathname } = new URL(value);
-  if (hostname.replace(/^www\./, '') !== 'github.com') return undefined;
-  const [owner, repo] = pathname.split('/').filter(Boolean);
-  return repo && `https://opengraph.githubassets.com/1/${owner}/${repo.replace(/\.git$/, '')}`;
-}
-
-/** The frame address for Google files and YouTube videos; other links get a card. */
-export function linkEmbed(value: string): string | undefined {
   const { hostname, pathname, searchParams } = new URL(value);
   const host = hostname.replace(/^(www|m)\./, '');
-  if (host === 'docs.google.com') {
-    // /d/e/ is a "publish to web" address, which has no /preview.
-    const [, kind, id] = /^\/(presentation|document|spreadsheets)\/d\/(?!e\/)([\w-]+)/.exec(pathname) ?? [];
-    return id && `https://docs.google.com/${kind}/d/${id}/preview`;
+  if (host === 'github.com') {
+    const [owner, repo] = pathname.split('/').filter(Boolean);
+    return repo && `https://opengraph.githubassets.com/1/${owner}/${repo.replace(/\.git$/, '')}`;
   }
-  if (host === 'drive.google.com') {
-    const id = /^\/file\/d\/([\w-]+)/.exec(pathname)?.[1];
-    return id && `https://drive.google.com/file/d/${id}/preview`;
+  if (host === 'docs.google.com' || host === 'drive.google.com') {
+    // /d/e/ is a "publish to web" address, whose id is not the file's.
+    const id = /\/d\/(?!e\/)([\w-]+)/.exec(pathname)?.[1];
+    return id && `https://drive.google.com/thumbnail?id=${id}&sz=w400`;
   }
   const video =
     host === 'youtu.be' ? pathname.slice(1)
     : host === 'youtube.com' ? searchParams.get('v') ?? /^\/(?:shorts|live|embed)\/([\w-]+)/.exec(pathname)?.[1]
     : undefined;
-  return video && /^[\w-]+$/.test(video) ? `https://www.youtube-nocookie.com/embed/${video}` : undefined;
+  return video && /^[\w-]+$/.test(video) ? `https://i.ytimg.com/vi/${video}/mqdefault.jpg` : undefined;
 }
