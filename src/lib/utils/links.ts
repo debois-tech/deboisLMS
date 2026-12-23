@@ -42,6 +42,14 @@ export function linkLabel(value: string): string {
   return host;
 }
 
+/** GitHub's own preview picture of a repo. Other sites offer none a browser can read. */
+export function linkImage(value: string): string | undefined {
+  const { hostname, pathname } = new URL(value);
+  if (hostname.replace(/^www\./, '') !== 'github.com') return undefined;
+  const [owner, repo] = pathname.split('/').filter(Boolean);
+  return repo && `https://opengraph.githubassets.com/1/${owner}/${repo.replace(/\.git$/, '')}`;
+}
+
 /** The frame address for Google files and YouTube videos; other links get a card. */
 export function linkEmbed(value: string): string | undefined {
   const { hostname, pathname, searchParams } = new URL(value);

@@ -170,8 +170,8 @@ export function BatchMaterials({
                       <Button size="sm" variant="ghost" onClick={() => setViewsFor(material)}>
                         <Eye size={15} /> Opens
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => setPreview(material)}>
-                        Preview
+                      <Button size="sm" variant="secondary" onClick={() => (material.url ? window.open(material.url, '_blank', 'noopener,noreferrer') : setPreview(material))}>
+                        {material.url ? 'Open' : 'Preview'}
                       </Button>
                       {material.url && (
                         <Button size="sm" variant="ghost" onClick={() => setEditing(material)} aria-label={`Edit ${material.title}`}>

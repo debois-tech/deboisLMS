@@ -3,7 +3,7 @@ import { Archive, ExternalLink, File, FileText, Image, Link2, Loader2, Paperclip
 import { Button } from '@/components/ui/Button';
 import { CardHeader } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
-import { MaterialViewer } from '@/components/portal/MaterialViewer';
+import { FilePreview, MaterialViewer } from '@/components/portal/MaterialViewer';
 import {
   MATERIAL_MAX_BYTES,
   deleteMaterial,
@@ -11,7 +11,7 @@ import {
   uploadMaterials,
 } from '@/lib/supabase';
 import type { LinkItem, Material } from '@/lib/types';
-import { linkEmbed, linkLabel } from '@/lib/utils/links';
+import { linkEmbed, linkImage, linkLabel } from '@/lib/utils/links';
 import { ACCEPTED_FILE_ACCEPT, ACCEPTED_TYPES, extensionOf, fileTypeLabel } from '@/lib/utils/files';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
@@ -127,7 +127,7 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly, links }: Assi
             return (
               <li key={file.id} className="attach-tile">
                 <button type="button" className="attach-preview" onClick={() => setOpen(file)} aria-label={`Open ${file.title}`}>
-                  <Icon size={36} />
+                  <FilePreview material={file} fallback={<Icon size={36} />} />
                 </button>
                 <p className="attach-meta">
                   <span className="attach-kind">{kind}{file.size_bytes ? ` · ${formatFileSize(Number(file.size_bytes))}` : ''}</span>
@@ -214,6 +214,8 @@ function LinkTile({ link }: { link: LinkItem }) {
   const embed = linkEmbed(link.url);
   const label = linkLabel(link.url);
   const name = link.name || label;
+  const image = linkImage(link.url);
+  const [broken, setBroken] = useState(false);
 
   return (
     <li className={`attach-tile ${embed ? 'is-wide' : ''}`}>
@@ -221,7 +223,7 @@ function LinkTile({ link }: { link: LinkItem }) {
         <iframe src={embed} title={name} className="attach-frame" loading="lazy" allow="fullscreen" />
       ) : (
         <a href={link.url} target="_blank" rel="noreferrer" className="attach-preview" aria-label={`Open ${name}`}>
-          <Link2 size={36} />
+          {image && !broken ? <img src={image} alt="" onError={() => setBroken(true)} /> : <Link2 size={36} />}
         </a>
       )}
       <p className="attach-meta">

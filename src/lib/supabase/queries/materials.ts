@@ -257,14 +257,14 @@ interface OpenedMaterial {
 }
 
 // Plain storage read — RLS on the bucket gates it, nothing stamps it on the way out.
-export async function openMaterial(materialId: string): Promise<OpenedMaterial> {
+export async function openMaterial(materialId: string, record = true): Promise<OpenedMaterial> {
   const material = await getMaterialById(materialId);
   if (!material?.storage_path) throw new Error('Could not open this material');
 
   const { data, error } = await supabase.storage.from(BUCKET).download(material.storage_path);
   if (error || !data) throw new Error('The file is missing from storage');
 
-  recordMaterialView(materialId);
+  if (record) recordMaterialView(materialId);
 
   const type = material.mime_type ?? data.type;
   return {
