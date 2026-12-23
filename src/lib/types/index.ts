@@ -209,7 +209,13 @@ export interface Assignment {
   description?: string;
   assigned_date?: string;
   due_at?: string | null;
+  links?: LinkItem[] | null;
   created_at: string;
+}
+
+export interface LinkItem {
+  url: string;
+  name?: string | null;
 }
 
 export interface AssignmentCompletion {
@@ -299,7 +305,9 @@ export interface Material {
   description?: string;
   /** Folder this came from, when uploaded as part of one. Groups listings only. */
   folder?: string | null;
-  storage_path: string;
+  /** Set for a file; a link has `url` instead. */
+  storage_path?: string | null;
+  url?: string | null;
   size_bytes?: number;
   page_count?: number;
   uploaded_by?: string;

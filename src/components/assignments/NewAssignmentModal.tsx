@@ -20,6 +20,8 @@ import {
 } from '@/lib/utils/files';
 import { formatFileSize } from '@/lib/utils/format';
 import { useToast } from '@/lib/context/ToastContext';
+import { LinkFields } from '@/components/ui/LinkFields';
+import { parseLinks } from '@/lib/utils/links';
 import { errorMessage } from '@/lib/utils/errors';
 
 interface NewAssignmentModalProps {
@@ -37,6 +39,7 @@ const formFrom = (assignment?: Assignment | null) => ({
   description: assignment?.description ?? '',
   due_at: assignment?.due_at ?? null,
   noDeadline: Boolean(assignment) && !assignment?.due_at,
+  links: (assignment?.links ?? []).map((link) => ({ url: link.url, name: link.name ?? '' })),
 });
 
 // Shared by the Assignments page and a batch's Assignments tab, for both create and edit.
@@ -51,6 +54,7 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
   const { showToast } = useToast();
 
   const deadlineDecided = form.noDeadline || Boolean(form.due_at);
+  const links = parseLinks(form.links);
 
   const close = () => {
     setForm(formFrom(assignment));
@@ -104,6 +108,7 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
         title: form.title.trim(),
         description: form.description.trim() || undefined,
         due_at: form.noDeadline ? null : form.due_at,
+        links: links?.length ? links : null,
       };
 
       if (assignment) {
@@ -163,7 +168,7 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
             className="action-button-compact"
             onClick={handleSave}
             loading={saving}
-            disabled={!form.title.trim() || !deadlineDecided}
+            disabled={!form.title.trim() || !deadlineDecided || !links}
           >
             {saving && uploading.total > 0
               ? `Uploading ${uploading.done}/${uploading.total}`
@@ -239,6 +244,10 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
             )}
           </FormField>
         )}
+
+        <FormField label="Links">
+          <LinkFields value={form.links} onChange={(next) => setForm({ ...form, links: next })} disabled={saving} />
+        </FormField>
 
         <FormField label="Deadline" required>
           <DateTimePicker

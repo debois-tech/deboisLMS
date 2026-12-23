@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { BookOpen, Eye, FileText, FolderUp, Trash2, Upload, Users } from 'lucide-react';
+import { BookOpen, Eye, FileText, FolderUp, Pencil, Trash2, Upload, Users } from 'lucide-react';
+import { LinkFields } from '@/components/ui/LinkFields';
+import { cleanUrl, linkLabel, parseLinks, type LinkDraft } from '@/lib/utils/links';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/Table';
@@ -13,6 +15,8 @@ import { MaterialViewer } from '@/components/portal/MaterialViewer';
 import { MaterialViewsModal } from '@/components/materials/MaterialViewsModal';
 import {
   MATERIAL_MAX_BYTES,
+  addMaterialLinks,
+  updateMaterialLink,
   deleteMaterial,
   deleteBatchMaterials,
   getMaterialsByBatch,
@@ -21,7 +25,7 @@ import {
   uploadMaterials,
 } from '@/lib/supabase';
 import { ACCEPTED_FILE_ACCEPT, ACCEPTED_TYPES, extensionOf, filesFromDataTransfer, fileTypeLabel } from '@/lib/utils/files';
-import type { Material, Tutor } from '@/lib/types';
+import type { LinkItem, Material, Tutor } from '@/lib/types';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
 import { useConfirm } from '@/lib/context/ConfirmContext';
@@ -46,6 +50,7 @@ export function BatchMaterials({
   const [showUpload, setShowUpload] = useState(false);
   const [preview, setPreview] = useState<Material | null>(null);
   const [viewsFor, setViewsFor] = useState<Material | null>(null);
+  const [editing, setEditing] = useState<Material | null>(null);
   const [purging, setPurging] = useState(false);
   const { showToast } = useToast();
   const confirm = useConfirm();
@@ -85,8 +90,8 @@ export function BatchMaterials({
   const handlePurge = async () => {
     if (!batchId) return;
     const ok = await confirm({
-      title: `Delete all ${materials.length} files?`,
-      message: 'Removed from the database and the file storage. This cannot be undone.',
+      title: `Delete all ${materials.length} items?`,
+      message: 'Files and links. This cannot be undone.',
       confirmLabel: 'Delete all',
       danger: true,
     });
@@ -95,7 +100,7 @@ export function BatchMaterials({
     setPurging(true);
     try {
       const removed = await deleteBatchMaterials(batchId, true);
-      showToast(`${removed} ${removed === 1 ? 'file' : 'files'} deleted`);
+      showToast(`${removed} ${removed === 1 ? 'item' : 'items'} deleted`);
       void reload();
     } catch (err) {
       showToast(errorMessage(err, 'Could not delete the files'), 'error');
@@ -156,7 +161,7 @@ export function BatchMaterials({
                       {material.title}
                     </span>
                   </TD>
-                  <TD className="cell-secondary">{fileTypeLabel(material.mime_type, material.storage_path)}</TD>
+                  <TD className="cell-secondary">{material.url ? linkLabel(material.url) : fileTypeLabel(material.mime_type, material.storage_path ?? '')}</TD>
                   <TD className="cell-muted whitespace-nowrap">{formatDateTime(material.created_at)}</TD>
                   <TD className="cell-secondary">{material.tutor?.name ?? '—'}</TD>
                   <TD className="cell-muted whitespace-nowrap">{material.size_bytes ? formatFileSize(Number(material.size_bytes)) : '—'}</TD>
@@ -168,6 +173,11 @@ export function BatchMaterials({
                       <Button size="sm" variant="secondary" onClick={() => setPreview(material)}>
                         Preview
                       </Button>
+                      {material.url && (
+                        <Button size="sm" variant="ghost" onClick={() => setEditing(material)} aria-label={`Edit ${material.title}`}>
+                          <Pencil size={15} />
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -195,14 +205,67 @@ export function BatchMaterials({
         onClose={() => setShowUpload(false)}
         onUploaded={(count) => {
           void reload();
-          showToast(count === 1 ? 'Material uploaded' : `${count} files uploaded`);
+          showToast(count === 1 ? 'Material added' : `${count} items added`);
         }}
       />
+
+      {editing && (
+        <EditLinkModal
+          material={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); void reload(); showToast('Link saved'); }}
+        />
+      )}
 
       {/* Admins preview through the same reader students get. */}
       <MaterialViewer material={preview} onClose={() => setPreview(null)} />
       <MaterialViewsModal material={viewsFor} onClose={() => setViewsFor(null)} />
     </>
+  );
+}
+
+function EditLinkModal({ material, onClose, onSaved }: { material: Material; onClose: () => void; onSaved: () => void }) {
+  const [url, setUrl] = useState(material.url ?? '');
+  const [title, setTitle] = useState(material.title);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const clean = cleanUrl(url);
+
+  const save = async () => {
+    if (!clean) return;
+    setBusy(true);
+    try {
+      await updateMaterialLink(material.id, { url: clean, title: title.trim() || material.title });
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save the link'));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title="Edit link"
+      footer={
+        <>
+          <Button className="action-button-compact" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button className="action-button-compact" onClick={save} loading={busy} disabled={!clean}>Save</Button>
+        </>
+      }
+    >
+      <div className="popup-form-spaced">
+        <FormField label="Link" required>
+          <input value={url} onChange={(event) => setUrl(event.target.value)} inputMode="url" spellCheck={false} disabled={busy} />
+          {!clean && <p className="field-hint">Use full https:// links</p>}
+        </FormField>
+        <FormField label="Name">
+          <input value={title} onChange={(event) => setTitle(event.target.value)} disabled={busy} />
+        </FormField>
+        {error && <InlineAlert>{error}</InlineAlert>}
+      </div>
+    </Modal>
   );
 }
 
@@ -234,8 +297,15 @@ function UploadModal({
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const fileRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
+  const [drafts, setDrafts] = useState<LinkDraft[]>([]);
+  const links = parseLinks(drafts);
+  const total = files.length + (links?.length ?? 0);
+  // A folder names itself; otherwise files and unnamed links are named from this field.
+  const needsName = !folder && !suffix.trim() && (files.length > 0 || Boolean(links?.some((link) => !link.name)));
+  const ready = links !== null && total > 0 && !needsName;
 
   const reset = () => {
+    setDrafts([]);
     setFiles([]);
     setFolder(null);
     setSuffix('');
@@ -256,14 +326,19 @@ function UploadModal({
   // Folder uploads keep their filenames; single files are renamed from the batch code.
   const dropExtension = (name: string) => name.replace(/\.[a-z0-9]+$/i, '');
 
+  // Files and links in one upload share the numbering.
+  const numbered = (index: number) =>
+    total === 1 ? `${batchCode}${suffix.trim()}` : `${batchCode}${suffix.trim()}-${String(index + 1).padStart(2, '0')}`;
+
   const titleFor = (file: File, index: number) => {
     if (folder) return dropExtension(file.name);
-
-    const trimmed = suffix.trim();
-    if (!batchCode) return trimmed || dropExtension(file.name);
-    if (files.length === 1) return `${batchCode}${trimmed}`;
-    return `${batchCode}${trimmed}-${String(index + 1).padStart(2, '0')}`;
+    if (!batchCode) return suffix.trim() || dropExtension(file.name);
+    return numbered(index);
   };
+
+  // A typed name wins over the batch code.
+  const linkTitle = (link: LinkItem, index: number) =>
+    link.name || (folder ? linkLabel(link.url) : batchCode ? numbered(files.length + index) : suffix.trim() || linkLabel(link.url));
 
   const addFiles = (chosen: File[], relativePath?: string) => {
     setError('');
@@ -315,11 +390,7 @@ function UploadModal({
   };
 
   const submit = async () => {
-    if (files.length === 0) return;
-    if (!folder && !suffix.trim()) {
-      setError(batchCode ? 'Add the rest of the name' : 'Add a title');
-      return;
-    }
+    if (!ready || !links) return;
 
     setBusy(true);
     setError('');
@@ -341,9 +412,16 @@ function UploadModal({
         return;
       }
 
+      if (links.length > 0) {
+        await addMaterialLinks(
+          { batchId, tutorId, folder, description, uploadedBy },
+          links.map((link, index) => ({ url: link.url, title: linkTitle(link, index) })),
+        );
+      }
+
       reset();
       onClose();
-      onUploaded(result.uploaded.length);
+      onUploaded(result.uploaded.length + links.length);
     } catch (err) {
       setError(errorMessage(err, 'Upload failed'));
       setBusy(false);
@@ -354,7 +432,7 @@ function UploadModal({
     <Modal
       open={open}
       onClose={busy ? () => {} : close}
-      title="Upload files"
+      title="Add material"
       size="lg"
       footer={
         <>
@@ -363,7 +441,7 @@ function UploadModal({
             className="action-button-compact"
             onClick={submit}
             loading={busy}
-            disabled={files.length === 0 || (!folder && !suffix.trim())}
+            disabled={!ready}
           >
             {busy && progress.total > 1 ? `Uploading ${progress.done}/${progress.total}` : 'Upload'}
           </Button>
@@ -416,6 +494,10 @@ function UploadModal({
           <p>Drag and drop files here</p>
         </div>
 
+        <FormField label="Links">
+          <LinkFields value={drafts} onChange={setDrafts} disabled={busy} />
+        </FormField>
+
         {folder ? (
           <FormField label="Name">
             <p className="material-folder-note">
@@ -436,7 +518,7 @@ function UploadModal({
             </div>
             <p className="field-hint">
               Students see <strong>{`${batchCode}${suffix.trim() || '…'}`}</strong>
-              {files.length > 1 ? ', numbered -01, -02 … for each file in the folder.' : '.'}
+              {total > 1 ? ', numbered -01, -02 …' : ''}
             </p>
           </FormField>
         ) : (

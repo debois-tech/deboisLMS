@@ -93,7 +93,9 @@ export async function removeTutorFromBatch(mappingId: string, erase = false): Pr
   ok({ error }, 'Could not remove the tutor from this batch');
   if (!erase) return;
 
-  const { materials, images } = data as { materials: string[]; images: string[] };
+  const { materials: paths, images } = data as { materials: (string | null)[]; images: string[] };
+  // Links have no file behind them.
+  const materials = paths.filter((path): path is string => Boolean(path));
   const results = await Promise.all([
     materials.length > 0 ? supabase.storage.from('materials').remove(materials) : null,
     images.length > 0 ? supabase.storage.from('assets').remove(images) : null,

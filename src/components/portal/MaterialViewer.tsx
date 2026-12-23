@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Loader2, ShieldAlert, X } from 'lucide-react';
+import { Download, ExternalLink, Loader2, ShieldAlert, X } from 'lucide-react';
 import * as pdfjs from 'pdfjs-dist';
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { downloadMaterial, openMaterial } from '@/lib/supabase';
+import { downloadMaterial, openMaterial, recordMaterialView } from '@/lib/supabase';
+import { linkEmbed, linkLabel } from '@/lib/utils/links';
 import { useTheme } from '@/lib/context/ThemeContext';
 import type { Material } from '@/lib/types';
 import { fileTypeLabel, materialKind } from '@/lib/utils/files';
@@ -29,6 +30,11 @@ function MaterialViewerBody({ material, onClose }: MaterialViewerProps) {
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Opening a link here is the click the Opens list records.
+  useEffect(() => {
+    if (material?.url) recordMaterialView(material.id);
+  }, [material]);
 
   useEffect(() => {
     // A file no reader can page is not fetched on open — it is fetched when the
@@ -169,6 +175,8 @@ function MaterialViewerBody({ material, onClose }: MaterialViewerProps) {
 
   if (!material) return null;
 
+  const embed = material.url ? linkEmbed(material.url) : undefined;
+
   // Into <body>: position:fixed resolves against any transformed ancestor.
   return createPortal(
     <div className="material-viewer" role="dialog" aria-modal="true" aria-label={material.title}>
@@ -180,16 +188,22 @@ function MaterialViewerBody({ material, onClose }: MaterialViewerProps) {
         />
         <p className="material-viewer-title">{material.title}</p>
         <div className="material-viewer-actions">
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={saving}
-            className="material-viewer-action"
-            aria-label="Download"
-            title="Download"
-          >
-            {saving ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
-          </button>
+          {material.url ? (
+            <a href={material.url} target="_blank" rel="noreferrer" className="material-viewer-action" aria-label="Open link" title="Open link">
+              <ExternalLink size={18} />
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={saving}
+              className="material-viewer-action"
+              aria-label="Download"
+              title="Download"
+            >
+              {saving ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
+            </button>
+          )}
           <button type="button" onClick={onClose} className="material-viewer-action" aria-label="Close">
             <X size={18} />
           </button>
@@ -212,11 +226,21 @@ function MaterialViewerBody({ material, onClose }: MaterialViewerProps) {
 
         {/* Nothing in a browser renders a spreadsheet or an archive, so the
             honest thing is to hand it over rather than fake a preview. */}
-        {kind === 'download' ? (
+        {embed ? (
+          <iframe src={embed} title={material.title} className="material-frame" allow="fullscreen" />
+        ) : kind === 'download' ? (
           <div className="material-handover">
-            <p className="material-handover-kind">{fileTypeLabel(material.mime_type, material.storage_path)}</p>
+            <p className="material-handover-kind">
+              {material.url ? linkLabel(material.url) : fileTypeLabel(material.mime_type, material.storage_path ?? '')}
+            </p>
             <p className="material-handover-title">{material.title}</p>
-            <p className="material-handover-hint">Use the download button above to save this file.</p>
+            {material.url ? (
+              <a href={material.url} target="_blank" rel="noreferrer" className="assignment-files-add">
+                <ExternalLink size={14} /> Open link
+              </a>
+            ) : (
+              <p className="material-handover-hint">Use the download button above to save this file.</p>
+            )}
           </div>
         ) : kind === 'text' ? (
           <pre className="material-text">{text}</pre>

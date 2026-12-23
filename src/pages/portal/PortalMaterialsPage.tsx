@@ -15,6 +15,7 @@ import type { Material } from '@/lib/types';
 import { usePortalBatch } from '@/lib/context/PortalBatchContext';
 import { useInitialLoad } from '@/lib/hooks/useInitialLoad';
 import { formatDate } from '@/lib/utils/format';
+import { linkLabel } from '@/lib/utils/links';
 
 export default function PortalMaterialsPage() {
   const studentId = usePortalStudentId();
@@ -109,7 +110,7 @@ export default function PortalMaterialsPage() {
                 <PortalRow
                   key={material.id}
                   primary={material.title}
-                  secondary={formatDate(material.created_at)}
+                  secondary={`${material.url ? `${linkLabel(material.url)} · ` : ''}${formatDate(material.created_at)}`}
                   onClick={() => setOpen(material)}
                   label={`Open ${material.title}`}
                 />

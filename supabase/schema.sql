@@ -611,6 +611,17 @@ comment on column assignments.due_at is
 
 create index if not exists idx_assignments_batch on assignments(batch_id);
 
+-- [{url, name}], https only.
+alter table assignments add column if not exists links jsonb;
+alter table assignments drop constraint if exists assignments_links_https;
+alter table assignments add constraint assignments_links_https check (
+  case
+    when links is null then true
+    when jsonb_typeof(links) <> 'array' then false
+    else jsonb_array_length(links) = jsonb_array_length(jsonb_path_query_array(links, '$[*] ? (@.url starts with "https://")'))
+  end
+);
+
 create table if not exists assignment_completions (
   id            uuid primary key default gen_random_uuid(),
   assignment_id uuid references assignments(id) on delete cascade not null,
@@ -731,7 +742,7 @@ create table if not exists materials (
   -- Folder name when this came from a folder upload; NULL for a single file.
   -- One row per file either way — this only groups them in listings.
   folder        text,
-  storage_path  text not null unique,   -- <batch|all>/materials/<uuid>.<ext> or <batch|all>/assignments/<assignment>/<uuid>.<ext>
+  storage_path  text unique,            -- <batch|all>/materials/<uuid>.<ext> or <batch|all>/assignments/<assignment>/<uuid>.<ext>
   mime_type     text not null default 'application/pdf',
   size_bytes    bigint,
   page_count    int,
@@ -745,6 +756,14 @@ create table if not exists materials (
 
 -- Re-running this file on a database created before watermarked_at existed.
 alter table materials add column if not exists watermarked_at timestamptz;
+
+-- A material is a stored file or a link, never both.
+alter table materials add column if not exists url text;
+alter table materials alter column storage_path drop not null;
+alter table materials drop constraint if exists materials_file_or_link;
+alter table materials add constraint materials_file_or_link check (num_nonnulls(storage_path, url) = 1);
+alter table materials drop constraint if exists materials_url_https;
+alter table materials add constraint materials_url_https check (url like 'https://%');
 
 comment on column materials.mime_type is
   'Decides how the file is delivered: PDFs and images are watermarked and paged, '
