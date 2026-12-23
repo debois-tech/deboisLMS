@@ -10,11 +10,12 @@ import {
   PortalSection,
   usePortalStudentId,
 } from '@/components/portal';
-import { getMaterialsForStudent } from '@/lib/supabase';
+import { getMaterialsForStudent, recordMaterialView } from '@/lib/supabase';
 import type { Material } from '@/lib/types';
 import { usePortalBatch } from '@/lib/context/PortalBatchContext';
 import { useInitialLoad } from '@/lib/hooks/useInitialLoad';
 import { formatDate } from '@/lib/utils/format';
+import { linkLabel } from '@/lib/utils/links';
 
 export default function PortalMaterialsPage() {
   const studentId = usePortalStudentId();
@@ -70,6 +71,13 @@ export default function PortalMaterialsPage() {
       .map(([, group]) => group);
   }, [matched]);
 
+  // A link goes straight out, and still counts as an open.
+  const openItem = (material: Material) => {
+    if (!material.url) return setOpen(material);
+    window.open(material.url, '_blank', 'noopener,noreferrer');
+    recordMaterialView(material.id);
+  };
+
   const pickBatch = (id: string | null) => {
     setBatchId(id);
   };
@@ -109,8 +117,8 @@ export default function PortalMaterialsPage() {
                 <PortalRow
                   key={material.id}
                   primary={material.title}
-                  secondary={formatDate(material.created_at)}
-                  onClick={() => setOpen(material)}
+                  secondary={`${material.url ? `${linkLabel(material.url)} · ` : ''}${formatDate(material.created_at)}`}
+                  onClick={() => openItem(material)}
                   label={`Open ${material.title}`}
                 />
               ))}

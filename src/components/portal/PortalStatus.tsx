@@ -39,7 +39,7 @@ const submission: Record<SubmissionValue, [string, Tone]> = {
   pending: ['To do', 'warning'],
   reviewing: ['Reviewing', 'info'],
   complete: ['Complete', 'success'],
-  late: ['Submitted late', 'warning'],
+  late: ['Late', 'warning'],
 };
 
 type StatusProps =

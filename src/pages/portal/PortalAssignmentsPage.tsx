@@ -27,7 +27,7 @@ const SECTIONS: { state: AssignmentState; label: string; empty: string }[] = [
   { state: 'todo', label: 'To do', empty: 'Nothing to hand in.' },
   { state: 'reviewing', label: 'Reviewing', empty: 'Nothing awaiting review.' },
   { state: 'complete', label: 'Complete', empty: 'Nothing marked complete yet.' },
-  { state: 'late', label: 'Late', empty: 'Nothing submitted late.' },
+  { state: 'late', label: 'Late', empty: 'Nothing late.' },
 ];
 
 export default function PortalAssignmentsPage() {
@@ -121,7 +121,7 @@ export default function PortalAssignmentsPage() {
         muted={state !== 'todo'}
         onClick={() => setOpen(assignment)}
         label={`${assignment.title} — ${
-          state === 'todo' ? 'to hand in' : state === 'late' ? 'submitted late' : state === 'reviewing' ? 'submitted, reviewing' : 'complete'
+          state === 'todo' ? 'to hand in' : state === 'late' ? 'late' : state === 'reviewing' ? 'submitted, reviewing' : 'complete'
         }`}
       />
     );

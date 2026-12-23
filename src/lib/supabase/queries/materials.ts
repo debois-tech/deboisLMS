@@ -169,10 +169,44 @@ export async function uploadMaterials(
   return result;
 }
 
+/** Study-material links: rows with a url and no file. */
+export async function addMaterialLinks(
+  base: { batchId: string | null; tutorId?: string | null; folder?: string | null; description?: string; uploadedBy?: string },
+  links: { title: string; url: string }[],
+): Promise<void> {
+  ok(
+    await supabase.from('materials').insert(links.map((link) => ({
+      batch_id: base.batchId,
+      tutor_id: base.tutorId || null,
+      folder: base.folder || null,
+      description: base.description || null,
+      uploaded_by: base.uploadedBy ?? null,
+      title: link.title,
+      url: link.url,
+      mime_type: 'text/uri-list',
+    }))),
+    'Could not save the links',
+  );
+}
+
+export async function updateMaterialLink(id: string, link: { title: string; url: string }): Promise<void> {
+  ok(await supabase.from('materials').update(link).eq('id', id), 'Could not save the link');
+}
+
+/** Feeds the Opens list; best effort, never blocks. student_id comes from a column default. */
+export function recordMaterialView(materialId: string): void {
+  void supabase.from('material_views').insert({ material_id: materialId }).then(
+    () => {},
+    () => {},
+  );
+}
+
 // File first: an orphaned row is visible and fixable, an orphaned object is not.
 export async function deleteMaterial(material: Material): Promise<void> {
-  const { error: storageError } = await supabase.storage.from(BUCKET).remove([material.storage_path]);
-  if (storageError) throw techError('Could not delete the file', storageError.message);
+  if (material.storage_path) {
+    const { error: storageError } = await supabase.storage.from(BUCKET).remove([material.storage_path]);
+    if (storageError) throw techError('Could not delete the file', storageError.message);
+  }
 
   ok(await supabase.from('materials').delete().eq('id', material.id), 'Could not delete the material');
 }
@@ -181,20 +215,24 @@ export async function deleteMaterial(material: Material): Promise<void> {
 // studyOnly leaves assignment handouts alone, which is what the material list shows.
 export async function deleteBatchMaterials(batchId: string, studyOnly = false): Promise<number> {
   const select = supabase.from('materials').select('storage_path').eq('batch_id', batchId);
-  const paths = rows<{ storage_path: string }>(
+  const found = rows<{ storage_path: string | null }>(
     await (studyOnly ? select.is('assignment_id', null) : select),
     'Could not list the files for this batch',
-  ).map((row) => row.storage_path);
+  );
 
-  if (paths.length === 0) return 0;
+  if (found.length === 0) return 0;
 
+  // Links have no file behind them.
+  const paths = found.flatMap((row) => row.storage_path ?? []);
   // Files first: an orphaned row is visible and fixable, an orphaned object is not.
-  const { error } = await supabase.storage.from(BUCKET).remove(paths);
-  if (error) throw techError('Could not delete the files', error.message);
+  if (paths.length > 0) {
+    const { error } = await supabase.storage.from(BUCKET).remove(paths);
+    if (error) throw techError('Could not delete the files', error.message);
+  }
 
   const remove = supabase.from('materials').delete().eq('batch_id', batchId);
   ok(await (studyOnly ? remove.is('assignment_id', null) : remove), 'Could not clear the material rows');
-  return paths.length;
+  return found.length;
 }
 
 // Admin-only: who has opened this material, newest first.
@@ -219,18 +257,14 @@ interface OpenedMaterial {
 }
 
 // Plain storage read — RLS on the bucket gates it, nothing stamps it on the way out.
-export async function openMaterial(materialId: string): Promise<OpenedMaterial> {
+export async function openMaterial(materialId: string, record = true): Promise<OpenedMaterial> {
   const material = await getMaterialById(materialId);
-  if (!material) throw new Error('Could not open this material');
+  if (!material?.storage_path) throw new Error('Could not open this material');
 
   const { data, error } = await supabase.storage.from(BUCKET).download(material.storage_path);
   if (error || !data) throw new Error('The file is missing from storage');
 
-  // student_id comes from a column default; best-effort, never blocks the open.
-  void supabase.from('material_views').insert({ material_id: materialId }).then(
-    () => {},
-    () => {},
-  );
+  if (record) recordMaterialView(materialId);
 
   const type = material.mime_type ?? data.type;
   return {
@@ -246,7 +280,7 @@ export async function downloadMaterial(material: Material): Promise<void> {
   try {
     const link = document.createElement('a');
     link.href = opened.url;
-    link.download = `${material.title}.${extensionOf(material.storage_path) || 'file'}`;
+    link.download = `${material.title}.${extensionOf(material.storage_path ?? '') || 'file'}`;
     link.click();
   } finally {
     URL.revokeObjectURL(opened.url);

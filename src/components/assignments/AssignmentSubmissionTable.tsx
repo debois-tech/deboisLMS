@@ -156,7 +156,7 @@ export function AssignmentSubmissionTable({
                 <TD align="center">
                   <span
                     aria-label={`${row.student_name} has ${row.submitted ? '' : 'not '}submitted`}
-                    title={row.submitted && isLateSubmission(dueAt, row.submitted_at) ? 'Submitted late' : undefined}
+                    title={row.submitted && isLateSubmission(dueAt, row.submitted_at) ? 'Late' : undefined}
                     className={`submission-toggle ${
                       row.submitted ? (isLateSubmission(dueAt, row.submitted_at) ? 'is-late' : 'is-submitted') : ''
                     }`}

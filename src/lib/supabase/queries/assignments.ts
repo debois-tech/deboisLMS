@@ -50,18 +50,19 @@ export async function getAssignmentsForStudent(
 }
 
 export async function createAssignment(input: Omit<Assignment, 'id' | 'created_at'>): Promise<Assignment> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('assignments')
     .insert(input)
     .select()
     .single();
+  if (error) throw techError('Could not create the assignment', error.message);
   return data as Assignment;
 }
 
 // Lets an admin push out a due date on an existing assignment, past ones included.
 export async function updateAssignment(
   id: string,
-  patch: Pick<Assignment, 'title' | 'description' | 'due_at'>,
+  patch: Pick<Assignment, 'title' | 'description' | 'due_at' | 'links'>,
 ): Promise<Assignment> {
   const { data, error } = await supabase.from('assignments').update(patch).eq('id', id).select().single();
   if (error) throw error;

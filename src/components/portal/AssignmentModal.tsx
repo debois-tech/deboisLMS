@@ -88,7 +88,7 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
       open={assignment !== null}
       onClose={submitting ? () => {} : onClose}
       title={assignment?.title ?? ''}
-      size="md"
+      size="lg"
       footer={
         view === 'info' ? (
           <>
@@ -130,7 +130,7 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
           </p>
 
           {assignment && (
-            <AssignmentFiles assignmentId={assignment.id} batchId={assignment.batch_id} readOnly />
+            <AssignmentFiles assignmentId={assignment.id} batchId={assignment.batch_id} links={assignment.links} readOnly />
           )}
 
           {overdue && (

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { Archive, File, FileText, Image, Link2, Loader2, Paperclip, Presentation, Table2, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CardHeader } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
-import { MaterialViewer } from '@/components/portal/MaterialViewer';
+import { FilePreview, MaterialViewer } from '@/components/portal/MaterialViewer';
 import {
   MATERIAL_MAX_BYTES,
   deleteMaterial,
   getMaterialsByAssignment,
   uploadMaterials,
 } from '@/lib/supabase';
-import type { Material } from '@/lib/types';
+import type { LinkItem, Material } from '@/lib/types';
+import { linkImage, linkLabel } from '@/lib/utils/links';
 import { ACCEPTED_FILE_ACCEPT, ACCEPTED_TYPES, extensionOf, fileTypeLabel } from '@/lib/utils/files';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
@@ -19,16 +20,21 @@ import { errorMessage } from '@/lib/utils/errors';
 import { useReloadableSection } from '@/lib/hooks/useInitialLoad';
 import { formatFileSize } from '@/lib/utils/format';
 
+// Keyed by fileTypeLabel
+const FILE_ICONS: Record<string, LucideIcon> = { PDF: FileText, Text: FileText, Image, Sheet: Table2, Slides: Presentation, Archive };
+
 interface AssignmentFilesProps {
   assignmentId: string;
   /** The assignment's batch — the file inherits it, so access follows enrolment. */
   batchId: string;
-  /** Student view: open a file, but never upload or delete one. */
+  /** Student view: preview tiles, never upload or delete. */
   readOnly?: boolean;
+  /** The assignment's links, shown in the student view. */
+  links?: LinkItem[] | null;
 }
 
 /** Handouts attached to one assignment: `materials` rows with an `assignment_id`. */
-export function AssignmentFiles({ assignmentId, batchId, readOnly }: AssignmentFilesProps) {
+export function AssignmentFiles({ assignmentId, batchId, readOnly, links }: AssignmentFilesProps) {
   const { user } = useAuth();
   const [files, setFiles] = useState<Material[]>([]);
   const [open, setOpen] = useState<Material | null>(null);
@@ -106,19 +112,47 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly }: AssignmentF
     }
   };
 
-  // A student with nothing attached is shown nothing at all: an empty "Files"
-  // heading is a question they cannot answer.
-  if (readOnly && files.length === 0) return null;
+  if (readOnly) {
+    // Nothing attached, nothing shown.
+    if (files.length === 0 && !links?.length && !error) return null;
+    return (
+      <div className="assignment-files">
+        <CardHeader title="Attachments" />
+        {error && <p className="assignment-files-empty">{error}</p>}
+        <ul className="attach-list">
+          {links?.map((link, at) => <LinkCard key={at} link={link} />)}
+          {files.map((file) => {
+            const kind = fileTypeLabel(file.mime_type, file.storage_path ?? '');
+            const Icon = FILE_ICONS[kind] ?? File;
+            return (
+              <li key={file.id}>
+                <button type="button" className="attach-card" onClick={() => setOpen(file)} title={file.title}>
+                  <span className="attach-thumb">
+                    <FilePreview material={file} fallback={<Icon size={24} />} />
+                  </span>
+                  <span className="attach-card-text">
+                    <span className="attach-name">{file.title}</span>
+                    <span className="attach-kind">{kind}{file.size_bytes ? ` · ${formatFileSize(Number(file.size_bytes))}` : ''}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <MaterialViewer material={open} onClose={() => setOpen(null)} />
+      </div>
+    );
+  }
 
   return (
     <div
       className="assignment-files"
-      onDragOver={readOnly ? undefined : (event) => event.preventDefault()}
-      onDrop={readOnly ? undefined : (event) => { event.preventDefault(); void attach([...event.dataTransfer.files]); }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => { event.preventDefault(); void attach([...event.dataTransfer.files]); }}
     >
       <CardHeader
-        title={readOnly ? 'Files for this assignment' : 'Files'}
-        action={!readOnly && (
+        title="Files"
+        action={(
           <label className={`assignment-files-add ${busy ? 'is-busy' : ''}`}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
             {busy && progress.total > 1 ? `Uploading ${progress.done}/${progress.total}` : 'Attach files'}
@@ -152,23 +186,21 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly }: AssignmentF
                 aria-label={`Open ${file.title}`}
               >
                 <span className="assignment-files-kind">
-                  {fileTypeLabel(file.mime_type, file.storage_path)}
+                  {fileTypeLabel(file.mime_type, file.storage_path ?? '')}
                 </span>
                 <span className="assignment-files-name">{file.title}</span>
                 {file.size_bytes && (
                   <span className="assignment-files-size">{formatFileSize(Number(file.size_bytes))}</span>
                 )}
               </button>
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={() => remove(file)}
-                  className="assignment-files-remove"
-                  aria-label={`Remove ${file.title}`}
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => remove(file)}
+                className="assignment-files-remove"
+                aria-label={`Remove ${file.title}`}
+              >
+                <Trash2 size={15} />
+              </button>
             </li>
           ))}
         </ul>
@@ -176,6 +208,27 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly }: AssignmentF
 
       <MaterialViewer material={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+/** A compact preview card, as chat apps show a link. */
+function LinkCard({ link }: { link: LinkItem }) {
+  const label = linkLabel(link.url);
+  const image = linkImage(link.url);
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <li>
+      <a href={link.url} target="_blank" rel="noreferrer" className="attach-card" title={link.name || label}>
+        <span className="attach-thumb">
+          {image && !broken ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <Link2 size={24} />}
+        </span>
+        <span className="attach-card-text">
+          <span className="attach-name">{link.name || label}</span>
+          <span className="attach-kind">{label}</span>
+        </span>
+      </a>
+    </li>
   );
 }
 

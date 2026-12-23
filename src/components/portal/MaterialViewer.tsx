@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Loader2, ShieldAlert, X } from 'lucide-react';
 import * as pdfjs from 'pdfjs-dist';
@@ -9,6 +9,53 @@ import type { Material } from '@/lib/types';
 import { fileTypeLabel, materialKind } from '@/lib/utils/files';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+
+/** The file itself, small: page one of a PDF or image, the first lines of a text. Not counted as an open. */
+export function FilePreview({ material, fallback }: { material: Material; fallback: ReactNode }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [text, setText] = useState('');
+  const [drawn, setDrawn] = useState(false);
+  const kind = materialKind(material.mime_type);
+
+  useEffect(() => {
+    if (kind === 'download') return;
+    let cancelled = false;
+    let doc: pdfjs.PDFDocumentProxy | undefined;
+
+    (async () => {
+      const opened = await openMaterial(material.id, false);
+      try {
+        if (kind === 'text') {
+          if (!cancelled) setText(opened.text?.slice(0, 600) ?? '');
+          return;
+        }
+        doc = await pdfjs.getDocument({ url: opened.url }).promise;
+        const page = await doc.getPage(1);
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext('2d');
+        if (cancelled || !canvas || !context) return;
+        const viewport = page.getViewport({ scale: 600 / page.getViewport({ scale: 1 }).width });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: context, viewport }).promise;
+        if (!cancelled) setDrawn(true);
+      } finally {
+        URL.revokeObjectURL(opened.url);
+        void doc?.destroy();
+      }
+    })().catch(console.error);
+
+    return () => { cancelled = true; };
+  }, [material.id, kind]);
+
+  if (kind === 'text' && text) return <span className="attach-text">{text}</span>;
+  return (
+    <>
+      {kind === 'paged' && <canvas ref={canvasRef} hidden={!drawn} />}
+      {!drawn && fallback}
+    </>
+  );
+}
 
 interface MaterialViewerProps {
   material: Material | null;
@@ -214,7 +261,9 @@ function MaterialViewerBody({ material, onClose }: MaterialViewerProps) {
             honest thing is to hand it over rather than fake a preview. */}
         {kind === 'download' ? (
           <div className="material-handover">
-            <p className="material-handover-kind">{fileTypeLabel(material.mime_type, material.storage_path)}</p>
+            <p className="material-handover-kind">
+              {fileTypeLabel(material.mime_type, material.storage_path ?? '')}
+            </p>
             <p className="material-handover-title">{material.title}</p>
             <p className="material-handover-hint">Use the download button above to save this file.</p>
           </div>
