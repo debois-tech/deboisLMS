@@ -161,6 +161,7 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
       open={open}
       onClose={saving ? () => {} : close}
       title={assignment ? 'Edit Assignment' : 'New Assignment'}
+      size="lg"
       footer={
         <>
           <Button className='cancel-button-compact' variant="ghost" onClick={close} disabled={saving}>Cancel</Button>
@@ -178,22 +179,6 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
       }
     >
       <div className="popup-form-spaced">
-        <FormField label="Title" required>
-          <input
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            required
-          />
-        </FormField>
-
-        <FormField label="Description">
-          <textarea
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            rows={3}
-          />
-        </FormField>
-
         {!assignment && (
           <FormField label="Files">
             <label className="import-dropzone">
@@ -247,6 +232,22 @@ export function NewAssignmentModal({ open, onClose, batchId, assignment, onSaved
 
         <FormField label="Links">
           <LinkFields value={form.links} onChange={(next) => setForm({ ...form, links: next })} disabled={saving} />
+        </FormField>
+
+        <FormField label="Title" required>
+          <input
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            required
+          />
+        </FormField>
+
+        <FormField label="Description">
+          <textarea
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            rows={3}
+          />
         </FormField>
 
         <FormField label="Deadline" required>

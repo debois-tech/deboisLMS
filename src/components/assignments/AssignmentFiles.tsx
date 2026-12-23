@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ExternalLink, File, FileText, Image, Link2, Loader2, Paperclip, Presentation, Table2, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { Archive, File, FileText, Image, Link2, Loader2, Paperclip, Presentation, Table2, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CardHeader } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
@@ -126,7 +126,7 @@ export function AssignmentFiles({ assignmentId, batchId, readOnly, links }: Assi
             const Icon = FILE_ICONS[kind] ?? File;
             return (
               <li key={file.id}>
-                <button type="button" className="attach-card" onClick={() => setOpen(file)}>
+                <button type="button" className="attach-card" onClick={() => setOpen(file)} title={file.title}>
                   <span className="attach-thumb">
                     <FilePreview material={file} fallback={<Icon size={24} />} />
                   </span>
@@ -219,7 +219,7 @@ function LinkCard({ link }: { link: LinkItem }) {
 
   return (
     <li>
-      <a href={link.url} target="_blank" rel="noreferrer" className="attach-card">
+      <a href={link.url} target="_blank" rel="noreferrer" className="attach-card" title={link.name || label}>
         <span className="attach-thumb">
           {image && !broken ? <img src={image} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <Link2 size={24} />}
         </span>
@@ -227,7 +227,6 @@ function LinkCard({ link }: { link: LinkItem }) {
           <span className="attach-name">{link.name || label}</span>
           <span className="attach-kind">{label}</span>
         </span>
-        <ExternalLink size={15} className="shrink-0" />
       </a>
     </li>
   );
