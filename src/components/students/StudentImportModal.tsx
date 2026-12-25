@@ -8,7 +8,7 @@ import { BatchSelect } from '@/components/ui/BatchSelect';
 import { Pager, usePager } from '@/components/ui/Pager';
 import { findProgramMismatches, parseStudentCsv, planImportRows, type ImportFailure } from '@/lib/utils/studentImport';
 import { errorMessage } from '@/lib/utils/errors';
-import { formatCurrency, formatDate } from '@/lib/utils/format';
+import { formatCurrency, formatDate, batchLabel } from '@/lib/utils/format';
 import type { Batch } from '@/lib/types';
 
 interface StudentImportModalProps {
@@ -154,7 +154,7 @@ export function StudentImportModal({ open, onClose, batches, batch, onImport }: 
               // Two batches under one programme are often near-namesakes, and this
               // is the one screen where picking the wrong one misfiles an intake.
               label={(option) => [
-                option.name,
+                batchLabel(option),
                 option.start_date ? formatDate(option.start_date) : 'No start date',
               ].join(' · ')}
             />

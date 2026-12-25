@@ -2,7 +2,7 @@ import { ReactNode, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { SearchSelect } from '@/components/ui/SearchSelect';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/Table';
-import { formatCurrency } from '@/lib/utils/format';
+import { batchLabel, formatCurrency } from '@/lib/utils/format';
 import type { EarningBreakdown } from '@/lib/types';
 
 const ALL = 'all';
@@ -73,7 +73,7 @@ export function EarningBreakdownModal({ open, onClose, breakdown }: EarningBreak
           <SearchSelect
             options={[
               { value: ALL, label: 'All batches' },
-              ...breakdown.map((row) => ({ value: row.batch_id, label: row.batch_name })),
+              ...breakdown.map((row) => ({ value: row.batch_id, label: batchLabel({ name: row.batch_name, program: row.program }) })),
             ]}
             value={batchId}
             onChange={setBatchId}

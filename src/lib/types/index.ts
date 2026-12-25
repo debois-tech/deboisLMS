@@ -58,7 +58,7 @@ export interface BatchProgramOption {
 export interface Batch {
   id: string;
   name: string;
-  /** Which programme this batch runs. The UI shows the name, never the code. */
+  /** Which programme this batch runs. Batch dropdowns show the code beside the name. */
   program?: BatchProgram;
   status: BatchStatus;
   start_date?: string;
@@ -346,6 +346,8 @@ export interface BatchFeeSummary {
 /** Per batch. `pending` is what active students owe; `void_amount` is what leavers never paid. */
 export interface EarningBreakdown {
   batch_id: string;
+  /** Joined client side; the view has no programme. */
+  program?: string;
   batch_name: string;
   active_students: number;
   terminated_students: number;

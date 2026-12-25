@@ -14,7 +14,7 @@ import { getMaterialsForStudent, recordMaterialView } from '@/lib/supabase';
 import type { Material } from '@/lib/types';
 import { usePortalBatch } from '@/lib/context/PortalBatchContext';
 import { useInitialLoad } from '@/lib/hooks/useInitialLoad';
-import { formatDate } from '@/lib/utils/format';
+import { batchLabel, formatDate } from '@/lib/utils/format';
 import { linkLabel } from '@/lib/utils/links';
 
 export default function PortalMaterialsPage() {
@@ -39,7 +39,7 @@ export default function PortalMaterialsPage() {
     const seen = new Map<string, string>();
     for (const material of materials) {
       const key = material.batch_id ?? EVERYONE;
-      if (!seen.has(key)) seen.set(key, material.batch_id ? material.batch?.name ?? 'Your batch' : 'For everyone');
+      if (!seen.has(key)) seen.set(key, material.batch_id ? (material.batch ? batchLabel(material.batch) : 'Your batch') : 'For everyone');
     }
     return [...seen].map(([id, name]) => ({ id, name }));
   }, [materials]);

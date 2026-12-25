@@ -8,6 +8,11 @@ export function deriveBatchStatus(batch: Pick<Partial<Batch>, 'status' | 'start_
   return batch.start_date.slice(0, 10) <= toDateValue(new Date()) ? 'ongoing' : 'upcoming';
 }
 
+/** A batch as a dropdown row: name with its programme code. */
+export function batchLabel(batch: { name: string; program?: string }): string {
+  return batch.program ? `${batch.name} (${batch.program})` : batch.name;
+}
+
 export function formatCurrency(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`;
 }

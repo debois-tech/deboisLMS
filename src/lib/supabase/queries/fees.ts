@@ -75,10 +75,13 @@ export async function deleteFeePayment(logId: string): Promise<StudentFee> {
 }
 
 export async function getEarningBreakdown(): Promise<EarningBreakdown[]> {
-  return rows<EarningBreakdown>(
-    await supabase.from('earning_breakdown').select('*').eq('is_test', false).order('batch_name'),
-    'Could not load the earning breakdown',
-  );
+  const [breakdown, batches] = await Promise.all([
+    supabase.from('earning_breakdown').select('*').eq('is_test', false).order('batch_name'),
+    supabase.from('batches').select('id, program'),
+  ]);
+  const programs = new Map((batches.data ?? []).map((b) => [b.id, b.program]));
+  return rows<EarningBreakdown>(breakdown, 'Could not load the earning breakdown')
+    .map((row) => ({ ...row, program: programs.get(row.batch_id) }));
 }
 
 export async function getBatchFeeSummary(): Promise<BatchFeeSummary[]> {
