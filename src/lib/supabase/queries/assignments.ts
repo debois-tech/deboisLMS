@@ -120,18 +120,6 @@ export async function getAssignmentSubmissions(
     .sort((a, b) => a.student_name.localeCompare(b.student_name));
 }
 
-/** The link the student handed in last time, to prefill the next submit form. */
-export async function getLatestSubmissionRepo(studentId: string): Promise<string | undefined> {
-  const { data } = await supabase
-    .from('assignment_completions')
-    .select('repo_url')
-    .eq('student_id', studentId)
-    .not('repo_url', 'is', null)
-    .order('submitted_at', { ascending: false, nullsFirst: false })
-    .limit(1);
-  return (data?.[0]?.repo_url as string | undefined) ?? undefined;
-}
-
 /** submitted_at and submitted_via are not sent — the guard trigger sets them. */
 export async function submitAssignmentFromPortal(
   assignmentId: string,

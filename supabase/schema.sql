@@ -14,7 +14,7 @@ do $$ begin create type fee_status         as enum ('due', 'paid', 'terminated')
 do $$ begin create type payment_method     as enum ('cash', 'upi', 'bank_transfer', 'other'); exception when duplicate_object then null; end $$;
 do $$ begin create type claim_status       as enum ('pending', 'approved', 'dismissed');      exception when duplicate_object then null; end $$;
 
--- Work is handed in as a GitHub repo and nothing else, always by the student
+-- Work is handed in as a link, always by the student
 -- themselves — 'portal' is the only channel.
 do $$ begin create type submission_channel as enum ('portal');                                exception when duplicate_object then null; end $$;
 do $$ begin create type discount_type      as enum ('percentage', 'amount');                  exception when duplicate_object then null; end $$;
@@ -630,7 +630,7 @@ create table if not exists assignment_completions (
   submitted_via submission_channel default 'portal',
   submitted_at  timestamptz,
   mark          boolean default false not null,
-  -- The repo handed in with this submission. Each assignment keeps its own; the next one only prefills from the last.
+  -- The link handed in with this submission; each assignment keeps its own.
   repo_url      text,
   unique (assignment_id, student_id)
 );
@@ -4761,8 +4761,9 @@ begin
 end $$;
 
 alter table assignment_completions drop constraint if exists assignment_completions_repo_url_github;
-alter table assignment_completions add constraint assignment_completions_repo_url_github
-  check (repo_url is null or (repo_url ~ '^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' and length(repo_url) <= 200));
+alter table assignment_completions drop constraint if exists assignment_completions_repo_url_https;
+alter table assignment_completions add constraint assignment_completions_repo_url_https
+  check (repo_url is null or (repo_url ~ '^https://[^[:space:]]+$' and length(repo_url) <= 2000));
 
 -- 26. BUG REPORTS KEPT 30 DAYS
 -- Daily at 02:15 India time, after the student clean-up. Needs pg_cron; without it, run the delete by hand.

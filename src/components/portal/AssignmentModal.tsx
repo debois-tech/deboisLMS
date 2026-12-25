@@ -8,45 +8,28 @@ import { PortalStatus } from '@/components/portal/PortalStatus';
 import { AssignmentFiles } from '@/components/assignments/AssignmentFiles';
 import type { Assignment, AssignmentCompletion } from '@/lib/types';
 import { formatDate, formatDateTime } from '@/lib/utils/format';
+import { cleanUrl } from '@/lib/utils/links';
 import { assignmentState, formatDeadline, formatDueLabel, isOverdue } from '@/lib/utils/deadline';
 
 export type StudentAssignment = Assignment & { completion?: AssignmentCompletion };
 
 interface AssignmentModalProps {
   assignment: StudentAssignment | null;
-  repoUrl?: string;
   now: number;
   // The batch has ended: read only
   closed?: boolean;
   onClose: () => void;
-  onSubmit: (repoUrl: string) => Promise<void>;
+  onSubmit: (link: string) => Promise<void>;
 }
 
-/** Accepts any recognisable GitHub repo, stores only the canonical form. The DB rejects the rest. */
-function validateRepoUrl(value: string): { url?: string; error?: string } {
+/** Any https link; a bare address gets the scheme added. The DB checks the same. */
+function validateLink(value: string): { url?: string; error?: string } {
   const trimmed = value.trim();
-  if (!trimmed) return { error: 'Enter your GitHub repository link' };
-
-  let url: URL;
-  try {
-    url = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
-  } catch {
-    return { error: 'Enter a link starting with https://github.com/' };
-  }
-  if (!/(^|\.)github\.com$/i.test(url.hostname)) {
-    return { error: 'Use a GitHub link starting with https://github.com/' };
-  }
-
-  const [owner, repo] = url.pathname.split('/').filter(Boolean);
-  if (!owner || !repo) {
-    return { error: 'Link to the repository, e.g. https://github.com/your-name/your-repo' };
-  }
-  // Query strings, trailing slashes and www. are dropped: one repo, one stored form.
-  const canonical = `https://github.com/${owner}/${repo.replace(/\.git$/i, '')}`;
-  if (!/^https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(canonical)) {
-    return { error: 'That does not look like a repository link' };
-  }
-  return { url: canonical };
+  if (!trimmed) return { error: 'Enter your work link' };
+  const url = cleanUrl(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+  if (!url || !new URL(url).hostname.includes('.')) return { error: 'Enter a valid https:// link' };
+  if (url.length > 2000) return { error: 'Link too long' };
+  return { url };
 }
 
 /** Everything about one assignment — detail and submit form as two views of one dialog, so submitting never stacks a modal. */
@@ -54,9 +37,10 @@ export function AssignmentModal(props: AssignmentModalProps) {
   return <AssignmentModalBody key={props.assignment?.id ?? 'closed'} {...props} />;
 }
 
-function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubmit }: AssignmentModalProps) {
+function AssignmentModalBody({ assignment, now, closed, onClose, onSubmit }: AssignmentModalProps) {
   const [view, setView] = useState<'info' | 'submit'>('info');
-  const [draftRepo, setDraftRepo] = useState(repoUrl ?? '');
+  const [draftLink, setDraftLink] = useState('');
+  const link = assignment?.completion?.repo_url;
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -64,12 +48,12 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
   const state = assignment ? assignmentState(assignment) : 'todo';
   const submitted = state !== 'todo';
   const overdue = Boolean(assignment) && !submitted && isOverdue(assignment!, now);
-  const trimmed = draftRepo.trim();
+  const trimmed = draftLink.trim();
 
   const handleSubmit = async () => {
-    const { url, error: problem } = validateRepoUrl(draftRepo);
+    const { url, error: problem } = validateLink(draftLink);
     if (problem || !url) {
-      setError(problem ?? 'Enter your GitHub repository link');
+      setError(problem ?? 'Enter your work link');
       return;
     }
     setSubmitting(true);
@@ -144,12 +128,12 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
 
           {submitted && (
             <dl className="assignment-detail-facts">
-              {repoUrl && (
+              {link && (
                 <div className="assignment-fact">
-                  <dt>Your repo</dt>
+                  <dt>Your link</dt>
                   <dd>
-                    <a href={repoUrl} target="_blank" rel="noreferrer">
-                      {repoUrl}
+                    <a href={link} target="_blank" rel="noreferrer">
+                      {link}
                       <ExternalLink size={13} className="shrink-0" />
                     </a>
                   </dd>
@@ -178,17 +162,22 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
             </p>
           )}
 
-          <FormField label="GitHub repo link" required>
+          <FormField label="Work link" required>
             <input
-              value={draftRepo}
-              onChange={(e) => { setDraftRepo(e.target.value); setError(''); }}
-              placeholder="https://github.com/your-name/your-repo"
+              value={draftLink}
+              onChange={(e) => { setDraftLink(e.target.value); setError(''); }}
+              placeholder="https://"
               inputMode="url"
               autoComplete="off"
               spellCheck={false}
               disabled={submitting}
             />
           </FormField>
+
+          <p className="repo-notice">
+            <Lock size={14} className="shrink-0" />
+            <span>Share as “Anyone with the link”</span>
+          </p>
 
           <label className={`repo-confirm ${confirmed ? 'is-checked' : ''}`}>
             <input
@@ -197,9 +186,8 @@ function AssignmentModalBody({ assignment, repoUrl, now, closed, onClose, onSubm
               onChange={(e) => setConfirmed(e.target.checked)}
               disabled={submitting}
             />
-            My work is in this repo
+            My work is at this link
           </label>
-
         </div>
       )}
     </Modal>

@@ -13,7 +13,7 @@ import {
   type StudentAssignment,
   usePortalStudentId,
 } from '@/components/portal';
-import { NOTICES_CHANGED, getAssignmentsForStudent, getLatestSubmissionRepo, submitAssignmentFromPortal } from '@/lib/supabase';
+import { NOTICES_CHANGED, getAssignmentsForStudent, submitAssignmentFromPortal } from '@/lib/supabase';
 import { assignmentState, formatDueLabel, isDueSoon, isOverdue, type AssignmentState } from '@/lib/utils/deadline';
 import { formatDate } from '@/lib/utils/format';
 import { useInitialLoad } from '@/lib/hooks/useInitialLoad';
@@ -33,7 +33,6 @@ const SECTIONS: { state: AssignmentState; label: string; empty: string }[] = [
 export default function PortalAssignmentsPage() {
   const studentId = usePortalStudentId();
   const [assignments, setAssignments] = useState<StudentAssignment[]>([]);
-  const [repoUrl, setRepoUrl] = useState<string | undefined>();
   const [open, setOpen] = useState<StudentAssignment | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -43,15 +42,10 @@ export default function PortalAssignmentsPage() {
   const now = useNow();
   const { current, batchId } = usePortalBatch();
 
-  // The last link they handed in loads with the assignments, so the submit view can prefill it immediately.
   const load = useCallback(async () => {
     if (!studentId || !batchId) return;
-    const [data, repo] = await Promise.all([
-      getAssignmentsForStudent(studentId),
-      getLatestSubmissionRepo(studentId),
-    ]);
+    const data = await getAssignmentsForStudent(studentId);
     setAssignments(data.filter((item) => item.batch_id === batchId));
-    setRepoUrl(repo);
   }, [studentId, batchId]);
 
   const { loading, error, retry } = useInitialLoad(load, true);
@@ -187,8 +181,6 @@ export default function PortalAssignmentsPage() {
 
       <AssignmentModal
         assignment={open}
-        // A handed-in assignment shows its own link; an open one starts from the last one used.
-        repoUrl={open?.completion?.repo_url ?? repoUrl}
         now={now}
         closed={Boolean(current?.batch?.ended_at)}
         onClose={() => setOpen(null)}

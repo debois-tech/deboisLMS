@@ -27,7 +27,7 @@ interface AssignmentSubmissionTableProps {
   dueAt?: string | null;
 }
 
-const CSV_HEADERS = ['Student Name', 'Status', 'GitHub Repo', 'Submitted At'];
+const CSV_HEADERS = ['Student Name', 'Status', 'Link', 'Submitted At'];
 
 // Completed only once both the student has submitted and the admin has marked it.
 function exportStatus(row: AssignmentSubmissionRow): string {
@@ -145,7 +145,7 @@ export function AssignmentSubmissionTable({
               <TH>Student</TH>
               <TH align="center">Submitted</TH>
               <TH align="center">Mark</TH>
-              <TH>GitHub Repo</TH>
+              <TH>Link</TH>
               <TH>Submitted At</TH>
             </TR>
           </THead>
@@ -188,7 +188,7 @@ export function AssignmentSubmissionTable({
                         href={row.repo_url}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={`Open ${row.student_name}'s repo in a new tab`}
+                        aria-label={`Open ${row.student_name}'s link in a new tab`}
                         className="repo-field-open"
                       >
                         <ExternalLink size={14} />
