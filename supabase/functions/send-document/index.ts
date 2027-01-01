@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { completionEmail, offerEmail } from '../_shared/email.ts';
 
 /**
  * Mails a certificate or offer letter that an admin already generated and stored (see
@@ -30,16 +31,16 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+const FILENAMES: Record<string, string> = { offer_letter: 'Offer-Letter.pdf', cert: 'Certificate.pdf' };
 
-const LABELS: Record<string, string> = { offer_letter: 'Offer Letter', cert: 'Certificate' };
+interface Enrolment {
+  offer_letter_path?: string | null;
+  offer_start_on?: string | null;
+  cert_path?: string | null;
+  cert_start_on?: string | null;
+  cert_end_on?: string | null;
+  batches: { internship_role: string | null } | null;
+}
 
 Deno.serve(async (req) => {
   const corsHeaders = corsFor(req);
@@ -61,7 +62,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     const { student_id, batch_id, doc_type } = body ?? {};
-    if (!student_id || !batch_id || !LABELS[doc_type]) {
+    if (!student_id || !batch_id || !FILENAMES[doc_type]) {
       return json({ error: 'Missing or invalid fields' }, 400);
     }
 
@@ -81,22 +82,22 @@ Deno.serve(async (req) => {
       Deno.env.get('SECRET_SERVICE_ROLE_KEY')!,
     );
 
-    const pathColumn = doc_type === 'offer_letter' ? 'offer_letter_path' : 'cert_path';
+    const isOffer = doc_type === 'offer_letter';
 
     const { data: mapping, error: mappingError } = await adminClient
       .from('batch_student_mapping')
-      .select(pathColumn)
+      .select(`${isOffer ? 'offer_letter_path, offer_start_on' : 'cert_path, cert_start_on, cert_end_on'}, batches(internship_role)`)
       .eq('student_id', student_id)
       .eq('batch_id', batch_id)
-      .maybeSingle<Record<string, string | null>>();
+      .maybeSingle<Enrolment>();
     if (mappingError) throw mappingError;
 
-    const path = mapping?.[pathColumn] ?? null;
+    const path = (isOffer ? mapping?.offer_letter_path : mapping?.cert_path) ?? null;
     if (!path) return json({ error: 'This document has not been generated yet' }, 404);
 
     const { data: student, error: studentError } = await adminClient
       .from('students')
-      .select('name, email, is_test')
+      .select('name, email, is_test, internship_role')
       .eq('id', student_id)
       .single();
     if (studentError || !student) return json({ error: 'Student not found' }, 404);
@@ -105,15 +106,30 @@ Deno.serve(async (req) => {
     }
     if (!student.email) return json({ error: 'No email on file for this student' }, 400);
 
+    // The batch's role first, as on the PDF
+    const role: string | null = mapping?.batches?.internship_role ?? student.internship_role;
+    if (!role) return json({ error: 'Set the internship role for this batch first' }, 400);
+
+    let mail;
+    if (isOffer) {
+      // Reporting manager: the batch's first tutor, in the order the batch page lists them
+      const { data: tutors, error: tutorError } = await adminClient
+        .from('tutor_batch_mapping')
+        .select('assigned_at, tutors(name)')
+        .eq('batch_id', batch_id)
+        .returns<{ assigned_at: string; tutors: { name: string } }[]>();
+      if (tutorError) throw tutorError;
+      const manager = tutors
+        .sort((a, b) => a.assigned_at.localeCompare(b.assigned_at) || a.tutors.name.localeCompare(b.tutors.name))[0]?.tutors.name;
+      if (!manager) return json({ error: 'Assign a tutor to this batch first' }, 400);
+      mail = offerEmail({ name: student.name, role, startOn: mapping?.offer_start_on ?? null, manager });
+    } else {
+      mail = completionEmail({ name: student.name, role, startOn: mapping?.cert_start_on ?? null, endOn: mapping?.cert_end_on ?? null });
+    }
+
     const { data: file, error: downloadError } = await adminClient.storage.from('documents').download(path);
     if (downloadError || !file) return json({ error: 'The document is missing from storage' }, 404);
     const pdfBase64 = toBase64(new Uint8Array(await file.arrayBuffer()));
-
-    const label = LABELS[doc_type];
-    const name = escapeHtml(student.name ?? '');
-    const subject = `Your ${label} from deboistech`;
-    const html = `<p>Hi ${name},</p><p>Please find your ${label.toLowerCase()} attached.</p>`;
-    const text = `Hi ${name},\n\nPlease find your ${label.toLowerCase()} attached.`;
 
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -122,10 +138,8 @@ Deno.serve(async (req) => {
         from,
         to: [student.email],
         ...(replyTo ? { reply_to: replyTo } : {}),
-        subject,
-        html,
-        text,
-        attachments: [{ filename: `${label.replace(/\s+/g, '-')}.pdf`, content: pdfBase64 }],
+        ...mail,
+        attachments: [{ filename: FILENAMES[doc_type], content: pdfBase64 }],
       }),
     });
 

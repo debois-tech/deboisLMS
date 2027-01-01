@@ -1,5 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { credentialsEmail } from './template.ts';
+import { loginEmail } from '../_shared/email.ts';
 
 /**
  * Mails portal credentials to the students they belong to.
@@ -154,7 +154,7 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const { subject, html, text } = credentialsEmail({
+      const { subject, html, text } = loginEmail({
         name: student.name ?? '',
         email: student.email,
         password: entry.password,

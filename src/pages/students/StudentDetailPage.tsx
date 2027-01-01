@@ -156,7 +156,6 @@ export default function StudentDetailPage() {
       message: (
         <>
           <span className="block">{formatDate(currentMapping.joined_at)} → {formatDate(joinDraft)}</span>
-          <span className="block">Offer letter and certificate start dates follow it</span>
           <span className="block">Instalments count from it</span>
         </>
       ),

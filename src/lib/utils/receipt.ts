@@ -1,23 +1,17 @@
 import type { PDFFont } from 'pdf-lib';
 
-// Fee receipt, drawn as real text on a 794 x 1123 page (CSS pixels, scaled to A4 points).
-
-interface ReceiptRow {
-  label: string;
-  date: Date;
-  amount: number;
-}
+// Fee receipt, drawn as real text on the HTML template's 794 x 1123 page (CSS pixels, scaled to A4 points).
 
 export interface ReceiptData {
-  // The student's ID, printed as "Receipt No. / Student ID".
-  receiptNo: string;
+  studentId: string;
   date: Date;
   name: string;
   programme: string;
   email: string;
   phone: string;
-  // Every payment up to and including the one this receipt is for, oldest first; the last row is "now".
-  rows: ReceiptRow[];
+  // This payment, and the total of the ones before it.
+  amount: number;
+  paidEarlier: number;
   totalFee: number;
   mode: string;
   // Null prints a dash.
@@ -26,7 +20,6 @@ export interface ReceiptData {
 
 export interface ReceiptAssets {
   regular: Uint8Array;
-  medium: Uint8Array;
   bold: Uint8Array;
   logo: Uint8Array;
 }
@@ -38,7 +31,7 @@ const three = (n: number) => [n >= 100 ? `${ONES[Math.floor(n / 100)]} Hundred` 
 
 /** Indian grouping: crore, lakh, thousand. */
 function inWords(amount: number): string {
-  let n = Math.round(amount);
+  let n = amount;
   if (!n) return 'Zero';
   const parts: string[] = [];
   for (const [size, name] of [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']] as const) {
@@ -51,13 +44,14 @@ function inWords(amount: number): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-const money = (n: number) => `${n.toLocaleString('en-IN')}.00`;
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const PAGE = { w: 794, h: 1123 };
-const X0 = 48;
-const X1 = PAGE.w - 48;
-const TOP = 48;
-const BOTTOM = PAGE.h - 48;
+const X0 = 56;
+const X1 = PAGE.w - 56;
+
+// The font has no rupee glyph, so it is stroked: 1000 units to the em, 720 tall, drawn down from the cap line.
+const RUPEE = 'M 40 0 H 520 M 40 190 H 520 M 40 0 H 200 C 440 0 440 390 200 390 H 60 L 400 720';
 
 export async function buildReceiptPdf(data: ReceiptData, assets: ReceiptAssets): Promise<Uint8Array> {
   const { PDFDocument, rgb } = await import('pdf-lib');
@@ -65,7 +59,7 @@ export async function buildReceiptPdf(data: ReceiptData, assets: ReceiptAssets):
 
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
-  const [regular, medium, bold] = await Promise.all([assets.regular, assets.medium, assets.bold].map((bytes) => pdf.embedFont(bytes, { subset: true })));
+  const [regular, bold] = await Promise.all([assets.regular, assets.bold].map((bytes) => pdf.embedFont(bytes, { subset: true })));
   const logo = await pdf.embedPng(assets.logo);
   // A name in a script the font has no glyphs for would abort the whole document.
   const face = fontkit.create(assets.regular) as unknown as { hasGlyphForCodePoint: (code: number) => boolean };
@@ -75,172 +69,110 @@ export async function buildReceiptPdf(data: ReceiptData, assets: ReceiptAssets):
   const k = 595.28 / PAGE.w;
   const hex = (value: string) => rgb(parseInt(value.slice(1, 3), 16) / 255, parseInt(value.slice(3, 5), 16) / 255, parseInt(value.slice(5, 7), 16) / 255);
   const ink = hex('#111111');
-  const green = hex('#15452b');
-  const grey = hex('#444444');
-  const dark = hex('#333333');
+  const green = hex('#15602f');
+  const grey = hex('#5f6562');
+  const label = hex('#4a4a4a');
+  const panel = hex('#f6f7f7');
+  const edge = hex('#e2e5e3');
+  const rule = hex('#e6e9e7');
 
-  const fit = (text: string, font: PDFFont, size: number, max: number) => {
+  const widthOf = (value: string, size: number, font: PDFFont) => font.widthOfTextAtSize(clean(value), size * k) / k;
+
+  const fit = (value: string, font: PDFFont, size: number, max: number) => {
     let s = size;
-    while (s > 8 && font.widthOfTextAtSize(clean(text), s * k) > max * k) s -= 0.5;
+    while (s > 8 && widthOf(value, s, font) > max) s -= 0.5;
     return s;
   };
 
-  // Text with its vertical middle at `mid`, left edge (or centre, or right edge) at x. All in template pixels.
-  const text = (value: string, x: number, mid: number, size: number, font: PDFFont, color = ink, align: 'l' | 'c' | 'r' = 'l', spacing = 0) => {
+  // Text with its vertical middle at `mid`, left or right edge at x. All in template pixels.
+  const text = (value: string, x: number, mid: number, size: number, font: PDFFont, color = ink, align: 'l' | 'r' = 'l', spacing = 0) => {
     const str = clean(value);
-    const width = font.widthOfTextAtSize(str, size * k) / k + spacing * str.length;
-    const left = align === 'l' ? x : align === 'c' ? x - width / 2 : x - width;
+    const width = widthOf(str, size, font) + spacing * str.length;
+    let at = align === 'l' ? x : x - width;
     const y = (PAGE.h - (mid + size * 0.32)) * k;
-    if (!spacing) {
-      page.drawText(str, { x: left * k, y, size: size * k, font, color });
-      return;
-    }
-    let at = left;
-    for (const ch of str) {
-      page.drawText(ch, { x: at * k, y, size: size * k, font, color });
-      at += font.widthOfTextAtSize(ch, size * k) / k + spacing;
+    for (const part of spacing ? [...str] : [str]) {
+      page.drawText(part, { x: at * k, y, size: size * k, font, color });
+      at += widthOf(part, size, font) + spacing;
     }
   };
-  const box = (x: number, top: number, w: number, h: number, fill?: ReturnType<typeof hex>) =>
-    page.drawRectangle({ x: x * k, y: (PAGE.h - top - h) * k, width: w * k, height: h * k, color: fill });
-  const hline = (x1: number, x2: number, y: number, thickness = 1, color = ink, dash?: number[]) =>
-    page.drawLine({ start: { x: x1 * k, y: (PAGE.h - y) * k }, end: { x: x2 * k, y: (PAGE.h - y) * k }, thickness: thickness * k, color, dashArray: dash?.map((d) => d * k) });
-  const vline = (x: number, y1: number, y2: number) =>
-    page.drawLine({ start: { x: x * k, y: (PAGE.h - y1) * k }, end: { x: x * k, y: (PAGE.h - y2) * k }, thickness: k, color: ink });
 
-  // Frame
-  page.drawRectangle({ x: X0 * k, y: (PAGE.h - BOTTOM) * k, width: (X1 - X0) * k, height: (BOTTOM - TOP) * k, borderColor: green, borderWidth: 2 * k });
-  const L = X0 + 2;
-  const R = X1 - 2;
-  let y = TOP + 2;
-
-  // Letterhead strip
-  const logoH = 58;
-  page.drawImage(logo, { x: (L + 28) * k, y: (PAGE.h - (y + 22) - logoH) * k, width: logoH * (logo.width / logo.height) * k, height: logoH * k });
-  text('DeboisTech IT Solutions LLP', R - 28, y + 31, 17, bold, green, 'r');
-  text('3rd Floor, Roongta Mall, Cidco, Nashik', R - 28, y + 55, 13, regular, dark, 'r');
-  text('+91 82638 30296 · enquiry@deboistech.in', R - 28, y + 75, 13, regular, dark, 'r');
-  y += 102;
-  hline(L, R, y, 2, green);
-  y += 2;
-
-  box(L, y, R - L, 46, green);
-  text('FEE RECEIPT', (L + R) / 2 + 3, y + 23, 20, bold, hex('#ffffff'), 'c', 6);
-  y += 46;
-
-  // A label and its value on a dotted line, inside the cell between x1 and x2.
-  const field = (label: string, value: string, x1: number, x2: number, mid: number, size = 16) => {
-    text(label, x1 + 28, mid, 14, medium, grey);
-    const start = x1 + 28 + medium.widthOfTextAtSize(clean(label), 14 * k) / k + 8;
-    text(value || '—', start, mid, fit(value || '—', bold, size, x2 - 28 - start), bold);
-    hline(start, x2 - 28, mid + 12, 1, hex('#777777'), [1, 2]);
+  // A rupee sign and a figure, placed like text().
+  const rupees = (value: number, x: number, mid: number, size: number, font: PDFFont, color = ink, sign = color, align: 'l' | 'r' = 'l') => {
+    const figure = money(value);
+    const left = align === 'l' ? x : x - size * 0.8 - widthOf(figure, size, font);
+    page.drawSvgPath(RUPEE, { x: left * k, y: (PAGE.h - (mid + size * 0.32 - size * 0.72)) * k, scale: (size * k) / 1000, borderColor: sign, borderWidth: font === bold ? 105 : 75 });
+    text(figure, left + size * 0.8, mid, size, font, color);
   };
-  const line = (cells: [string, string, number?][]) => {
-    const mid = y + 23;
-    const width = (R - L) / cells.length;
-    cells.forEach(([label, value, size], i) => {
-      field(label, value, L + i * width, L + (i + 1) * width, mid, size);
-      if (i) vline(L + i * width, y, y + 46);
+
+  const box = (x: number, top: number, w: number, h: number, color: ReturnType<typeof hex>) =>
+    page.drawRectangle({ x: x * k, y: (PAGE.h - top - h) * k, width: w * k, height: h * k, color });
+  const rounded = (x: number, top: number, w: number, h: number, r: number, color: ReturnType<typeof hex>, border = color) =>
+    page.drawSvgPath(`M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`, {
+      x: x * k, y: (PAGE.h - top) * k, scale: k, color, borderColor: border, borderWidth: 1,
     });
-    y += 46;
-    hline(L, R, y);
-  };
-  line([['Receipt No. / Student ID:', data.receiptNo], ['Date:', shortDate(data.date)]]);
-  line([['Received with thanks from:', data.name]]);
-  line([['Programme:', data.programme]]);
-  line([['Email:', data.email, 14], ['Phone:', data.phone]]);
+  const hline = (y: number, thickness = 1, color = rule, x1 = X0, x2 = X1) =>
+    page.drawLine({ start: { x: x1 * k, y: (PAGE.h - y) * k }, end: { x: x2 * k, y: (PAGE.h - y) * k }, thickness: thickness * k, color });
 
-  // Payments table. Columns: Sr, Particulars, Date, Status, Amount.
-  const colAmount = R - 140;
-  const colStatus = colAmount - 118;
-  const colDate = colStatus - 120;
-  const colPart = L + 56;
-  const dividers = [colPart, colDate, colStatus, colAmount];
-  box(L, y, R - L, 38, hex('#e9f0eb'));
-  const headMid = y + 19;
-  text('SR.', L + 14, headMid, 13, bold, ink, 'l', 1);
-  text('PARTICULARS', colPart + 14, headMid, 13, bold, ink, 'l', 1);
-  text('DATE', (colDate + colStatus) / 2, headMid, 13, bold, ink, 'c', 1);
-  text('STATUS', (colStatus + colAmount) / 2, headMid, 13, bold, ink, 'c', 1);
-  text('AMOUNT (INR)', R - 14, headMid, 13, bold, ink, 'r', 1);
-  dividers.forEach((x) => vline(x, y, y + 38));
-  y += 38;
-  hline(L, R, y);
+  box(0, 0, PAGE.w, 8, green);
 
-  // What is left for the rows once the fixed blocks and a short note are placed.
-  const FIXED = 3 * 44 + 50 + 46 + 43 + 41 + 56;
-  const room = BOTTOM - 2 - y - FIXED;
-  // ponytail: more payments than fit are folded into one "Earlier payments" row, enough for any real fee.
-  const fits = Math.max(1, Math.floor(room / 26));
-  let rows = data.rows;
-  let offset = 0;
-  if (rows.length > fits) {
-    const folded = rows.slice(0, rows.length - fits + 1);
-    offset = folded.length - 1;
-    rows = [{ label: `Earlier payments (${folded.length})`, date: folded[folded.length - 1].date, amount: folded.reduce((sum, r) => sum + r.amount, 0) }, ...rows.slice(folded.length)];
-  }
-  const rowH = Math.min(44, Math.floor(room / rows.length));
-  rows.forEach((row, i) => {
-    const mid = y + rowH / 2;
-    const now = i === rows.length - 1;
-    if (now) box(L, y, R - L, rowH, hex('#e9f6ee'));
-    const font = now ? bold : regular;
-    text(i === 0 && offset ? `1-${offset + 1}` : String(i + 1 + offset), L + 14, mid, 16, font);
-    text(row.label, colPart + 14, mid, fit(row.label, font, 16, colDate - colPart - 28), font);
-    text(shortDate(row.date), (colDate + colStatus) / 2, mid, 14, font, ink, 'c');
-    text('Paid', (colStatus + colAmount) / 2, mid, 14, bold, hex('#217535'), 'c');
-    text(money(row.amount), R - 14, mid, 16, font, ink, 'r');
-    dividers.forEach((x) => vline(x, y, y + rowH));
-    y += rowH;
+  // Header: logo, title and date
+  const logoH = 52;
+  page.drawImage(logo, { x: X0 * k, y: (PAGE.h - 55 - logoH) * k, width: logoH * (logo.width / logo.height) * k, height: logoH * k });
+  text('Fees Receipt', X1, 68, 24, bold, ink, 'r');
+  text(`Date ${shortDate(data.date)}`, X1, 99, 13, regular, grey, 'r');
+
+  // Amount panel
+  rounded(X0, 146, X1 - X0, 140, 14, panel, edge);
+  text('AMOUNT RECEIVED', X0 + 29, 180, 11, bold, grey, 'l', 2);
+  rupees(data.amount, X0 + 29, 214, 38, bold, green);
+  const paise = Math.round((data.amount % 1) * 100);
+  const spoken = `Rupees ${inWords(Math.floor(data.amount))}${paise ? ` and ${two(paise)} Paise` : ''} only`;
+  text(spoken, X0 + 29, 250, fit(spoken, regular, 14, X1 - X0 - 58), regular, grey);
+  const paidWidth = widthOf('PAID', 12, bold) + 4 + 28;
+  rounded(X1 - 25 - paidWidth, 169, paidWidth, 24, 12, green);
+  text('PAID', X1 - 25 - paidWidth + 14, 181, 12, bold, hex('#ffffff'), 'l', 1);
+
+  // Who paid
+  text('RECEIVED FROM', X0, 331, 11, bold, grey, 'l', 2);
+  text(data.name, X0, 360, fit(data.name, bold, 20, X1 - X0), bold);
+  const column = (X1 - X0 - 32) / 2;
+  const cells: [string, string][] = [
+    ['PROGRAM', data.programme], ['STUDENT ID', data.studentId],
+    ['EMAIL', data.email], ['PHONE', data.phone],
+    ['PAYMENT MODE', data.mode], ['TRANSACTION REF', data.txn ?? '—'],
+  ];
+  cells.forEach(([name, value], i) => {
+    const x = X0 + (i % 2) * (column + 32);
+    const top = 392 + Math.floor(i / 2) * 56;
+    text(name, x, top + 9, 11, bold, grey, 'l', 2);
+    text(value || '—', x, top + 29, fit(value || '—', bold, 14, column), bold);
   });
-  const gap = Math.min(60, Math.max(0, room - rows.length * rowH));
-  dividers.forEach((x) => vline(x, y, y + gap));
-  y += gap;
 
-  const paid = data.rows.reduce((sum, r) => sum + r.amount, 0);
-  const totals: [string, number, boolean][] = [['Total fee', data.totalFee, false], ['Paid till now', paid, false], ['Balance due', Math.max(data.totalFee - paid, 0), true]];
-  for (const [label, value, strong] of totals) {
-    hline(L, R, y);
-    const mid = y + 22;
-    text(label, colStatus - 14, mid, 16, strong ? bold : regular, ink, 'r');
-    text(money(value), R - 14, mid, 16, strong ? bold : regular, ink, 'r');
-    [colPart, colStatus, colAmount].forEach((x) => vline(x, y, y + 44));
-    y += 44;
-  }
-  hline(L, R, y);
+  // Fee summary
+  text('FEE SUMMARY', X0, 589, 11, bold, grey, 'l', 2);
+  hline(602.5);
+  const rows: [string, number][] = [['Total program fee', data.totalFee], ['Paid earlier', data.paidEarlier], ['This payment', data.amount]];
+  rows.forEach(([name, value], i) => {
+    const top = 603 + i * 45;
+    text(name, X0, top + 22, 15, regular, label);
+    rupees(value, X1, top + 22, 15, bold, ink, label, 'r');
+    hline(top + 44.5);
+  });
+  text('Balance due', X0, 762, 18, bold);
+  rupees(Math.max(data.totalFee - data.paidEarlier - data.amount, 0), X1, 762, 18, bold, ink, ink, 'r');
+  hline(788, 2, green);
 
-  const current = data.rows[data.rows.length - 1];
-  const spoken = `Rupees ${inWords(current.amount)} only`;
-  text('Received now, in words:', L + 28, y + 25, 15, regular);
-  const wordsAt = L + 28 + regular.widthOfTextAtSize('Received now, in words: ', 15 * k) / k;
-  text(spoken, wordsAt, y + 25, fit(spoken, bold, 15, R - 28 - wordsAt), bold);
-  y += 50;
-  hline(L, R, y);
+  text("Fees once paid are subject to the program's refund terms. Please keep this receipt for your records.", X0, 817, 12, regular, grey);
+  const system = 'This is a computer-generated receipt. No signature is required.';
+  text(system, (PAGE.w - widthOf(system, 12, regular)) / 2, 997, 12, regular, grey);
 
-  const half = (R - L) / 2;
-  field('Payment mode:', data.mode, L, L + half, y + 23);
-  field('Transaction ref:', data.txn ?? '—', L + half, R, y + 23);
-  vline(L + half, y, y + 46);
-  y += 46;
-  hline(L, R, y);
-
-  // The note wraps at the frame width; the stamp and footer sit on the bottom edge.
-  const words = "Fees once paid are subject to the program's refund terms. Please keep this receipt for your records.".split(' ');
-  const wrapped: string[] = [];
-  for (const word of words) {
-    const last = wrapped[wrapped.length - 1];
-    if (last !== undefined && regular.widthOfTextAtSize(`${last} ${word}`, 13 * k) / k <= R - L - 56) wrapped[wrapped.length - 1] = `${last} ${word}`;
-    else wrapped.push(word);
-  }
-  wrapped.forEach((row, i) => text(row, L + 28, y + 30 + i * 22, 13, regular, dark));
-
-  const footTop = BOTTOM - 2 - 41;
-  hline(L, R, footTop, 2, green);
-  text('deboistech IT Solutions LLP | Building technology, Creating values.', L + 28, footTop + 22, 12.5, regular, dark);
-  text('www.deboistech.in', R - 28, footTop + 22, 12.5, regular, dark, 'r');
-  const stampTop = footTop - 43;
-  hline(L, R, stampTop, 1, green, [3, 3]);
-  text('This is a computer-generated receipt. No signature is required.', (L + R) / 2, stampTop + 22, 13, bold, green, 'c');
+  // Footer
+  box(0, 1019, PAGE.w, PAGE.h - 1019, panel);
+  hline(1019.5, 1, rule, 0, PAGE.w);
+  text('Deboistech IT Solutions LLP', X0, 1051.5, 13, bold, green);
+  text('Third Floor, Roongta Mall, Uttam Nagar,', X0, 1070.5, 12, regular, grey);
+  text('CIDCO, Nashik, Maharashtra 422010', X0, 1089.5, 12, regular, grey);
+  ['+91 82751 48197 · +91 82638 30296', 'hello@deboistech.in', 'www.deboistech.in'].forEach((line, i) => text(line, X1, 1051.5 + i * 19, 12, regular, grey, 'r'));
 
   return pdf.save();
 }

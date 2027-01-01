@@ -49,10 +49,13 @@ export async function getBatchTutors(batchId: string): Promise<(Tutor & { mappin
     'Could not load the batch tutors',
   );
 
-  return mappings.map((m) => ({
-    ...m.tutors,
-    mapping: { id: m.id, tutor_id: m.tutor_id, batch_id: m.batch_id, assigned_at: m.assigned_at },
-  }));
+  // Same order as send-document: the first one is the reporting manager in the offer mail
+  return mappings
+    .map((m) => ({
+      ...m.tutors,
+      mapping: { id: m.id, tutor_id: m.tutor_id, batch_id: m.batch_id, assigned_at: m.assigned_at },
+    }))
+    .sort((a, b) => a.mapping.assigned_at.localeCompare(b.mapping.assigned_at) || a.name.localeCompare(b.name));
 }
 
 export async function assignTutorToBatch(tutorId: string, batchId: string): Promise<TutorBatchMapping> {

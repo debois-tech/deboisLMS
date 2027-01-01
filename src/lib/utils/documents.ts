@@ -66,8 +66,8 @@ interface Spec {
   refLabel: string;
   recipientMargin: number;
   signatureMargin: number;
-  // Footnote: <br> lines inside it, <br> lines before it, and its top margin, all as in the HTML.
-  footBrInside: number;
+  // Footnote: the spacer inside it (pt), <br> lines before it, and its top margin, all as in the HTML.
+  footGap: number;
   footBrOutside: number;
   footMargin: number;
   date: (d: DocumentData) => Date;
@@ -85,7 +85,7 @@ const SPECS: Record<DocumentKind, Spec> = {
     refLabel: 'Ref. No.:',
     recipientMargin: 18,
     signatureMargin: 28,
-    footBrInside: 11,
+    footGap: 49.7,
     footBrOutside: 0,
     footMargin: 24,
     date: (d) => d.letterOn,
@@ -107,7 +107,7 @@ const SPECS: Record<DocumentKind, Spec> = {
     refLabel: 'Ref No.:',
     recipientMargin: 22,
     signatureMargin: 30,
-    footBrInside: 0,
+    footGap: 0,
     footBrOutside: 4,
     footMargin: 55,
     date: (d) => d.letterOn,
@@ -270,7 +270,7 @@ export async function buildDocumentPdf(kind: DocumentKind, data: DocumentData, a
   // Signature.
   open(spec.signatureMargin);
   lines(
-    [[{ text: 'Best Regards,' }], [{ text: 'Aditya Bankar', bold: true }], [{ text: 'Human Resources & Operations' }], [{ text: COMPANY, bold: true }]],
+    [[{ text: 'Best Regards,' }], [{ text: 'Aditya Bankar', bold: true }], [{ text: 'Chief Operations Officer' }], [{ text: COMPANY, bold: true }]],
     BODY,
     1.45,
   );
@@ -280,7 +280,7 @@ export async function buildDocumentPdf(kind: DocumentKind, data: DocumentData, a
   breaks(spec.footBrOutside);
   open(spec.footMargin);
   const noteSize = 6.5;
-  y += spec.footBrInside * noteSize * LINE;
+  y += spec.footGap;
   const note = 'This is a computer-generated document and does not require any signature.';
   draw(note, BOX.x + (BOX.w - medium.widthOfTextAtSize(note, noteSize)) / 2, y, noteSize, LINE, medium, muted, { ySkew: degrees(12) });
 

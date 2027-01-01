@@ -15,7 +15,6 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/Table';
 import type { StudentFee, FeePaymentLog, PaymentClaim, PaymentMethod, Student } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils/format';
-import { REGISTRATION_NOTE } from '@/lib/utils/installments';
 
 export interface PaymentLogFormState {
   amount: string;
@@ -111,28 +110,24 @@ export function PaymentLogModal({
     }
   }, [submitting, paymentLogs.length]);
 
-  // A receipt shows the fee as it stood on that payment: every payment up to and including it, oldest first.
+  // A receipt shows the fee as it stood on that payment: what came before it, then this one.
   const printReceipt = async (log: FeePaymentLog) => {
     if (!student || !fee) return;
     setPrinting(log.id);
     try {
       const ordered = [...paymentLogs].sort((a, b) => a.payment_date.localeCompare(b.payment_date) || a.created_at.localeCompare(b.created_at));
-      let numbered = 0;
       await downloadFeeReceipt({
-        receiptNo: student.student_code ?? '',
+        studentId: student.student_code ?? '',
         date: fromDateValue(log.payment_date) ?? new Date(),
         name: student.name.trim(),
         programme: batchName ?? '',
         email: student.email ?? '',
         phone: student.phone,
-        rows: ordered.slice(0, ordered.findIndex((entry) => entry.id === log.id) + 1).map((entry) => ({
-          label: entry.notes === REGISTRATION_NOTE ? 'Registration fee' : `Programme fee - Payment ${++numbered}`,
-          date: fromDateValue(entry.payment_date) ?? new Date(),
-          amount: Number(entry.amount),
-        })),
+        amount: Number(log.amount),
+        paidEarlier: ordered.slice(0, ordered.findIndex((entry) => entry.id === log.id)).reduce((sum, entry) => sum + Number(entry.amount), 0),
         totalFee: fee.total_fee,
         mode: METHOD_LABEL[log.payment_method ?? 'other'],
-        txn: null, // the transaction id is not wired in yet
+        txn: log.transaction_id ?? null,
       });
     } catch (err) {
       showToast(errorMessage(err, 'Could not build the receipt'), 'error');
