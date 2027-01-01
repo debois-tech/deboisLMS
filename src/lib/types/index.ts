@@ -185,6 +185,8 @@ export interface FeePaymentLog {
   payment_date: string;
   payment_method?: PaymentMethod;
   notes?: string;
+  /** From the student's UPI claim; null on payments logged by hand. */
+  transaction_id?: string | null;
   created_at: string;
 }
 
@@ -277,6 +279,10 @@ export interface BatchStudentMapping {
   /** Made only when an admin clicks Generate on the roster; both live in the private `documents` bucket. */
   offer_letter_path?: string | null;
   cert_path?: string | null;
+  /** The dates picked when the PDF was generated; the mails quote them. */
+  offer_start_on?: string | null;
+  cert_start_on?: string | null;
+  cert_end_on?: string | null;
   /** Whether the student can see/download/be emailed the doc above. Set by the admin on /documents. */
   offer_letter_shared: boolean;
   cert_shared: boolean;

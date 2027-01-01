@@ -1541,9 +1541,9 @@ begin
     values (m.student_id, p_to_batch, p_fee, 0, true, 'amount', greatest(coalesce(target.base_fee, p_fee) - p_fee, 0))
     returning * into new_fee;
 
-    insert into fee_payment_logs (student_fee_id, student_id, batch_id, amount, payment_date, payment_method, notes)
+    insert into fee_payment_logs (student_fee_id, student_id, batch_id, amount, payment_date, payment_method, notes, transaction_id)
     select new_fee.id, l.student_id, p_to_batch, l.amount, l.payment_date, l.payment_method,
-           concat_ws(' · ', l.notes, 'Transferred from ' || source.name || ', counted for this batch')
+           concat_ws(' · ', l.notes, 'Transferred from ' || source.name || ', counted for this batch'), l.transaction_id
     from fee_payment_logs l
     where l.student_fee_id = old_fee.id;
 
@@ -2157,8 +2157,9 @@ begin
   end if;
 
   result := record_fee_payment(fee_id, c.amount, current_date, 'upi', 'Claim ' || c.transaction_id);
+  update fee_payment_logs set transaction_id = c.transaction_id where id = (result->'log'->>'id')::uuid;
   update payment_claims set status = 'approved' where id = c.id;
-  return result;
+  return jsonb_set(result, '{log,transaction_id}', to_jsonb(c.transaction_id));
 end $$;
 
 revoke all on function approve_payment_claim(uuid) from public;
@@ -4981,3 +4982,18 @@ end $$;
 
 revoke all on function edit_fee_payment(uuid, numeric, date, payment_method, text) from public;
 grant execute on function edit_fee_payment(uuid, numeric, date, payment_method, text) to authenticated;
+
+-- Dates picked on Generate, so the mails match the PDFs.
+alter table batch_student_mapping
+  add column if not exists offer_start_on date,
+  add column if not exists cert_start_on  date,
+  add column if not exists cert_end_on    date;
+
+-- The student's UPI transaction id on the payment it became, printed on the receipt.
+alter table fee_payment_logs add column if not exists transaction_id text;
+update fee_payment_logs l
+set transaction_id = c.transaction_id
+from payment_claims c
+where l.transaction_id is null and c.status = 'approved' and c.student_id = l.student_id
+  -- A transfer appends to the note after " · "
+  and (l.notes = 'Claim ' || c.transaction_id or starts_with(l.notes, 'Claim ' || c.transaction_id || ' · '));

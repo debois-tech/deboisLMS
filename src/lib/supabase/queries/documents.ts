@@ -5,12 +5,13 @@ import type { Batch, BatchStudentMapping, DocumentKind, Student } from '@/lib/ty
 import { fromDateValue } from '@/lib/utils/date';
 import { buildDocumentPdf, type DocumentAssets, type DocumentDates } from '@/lib/utils/documents';
 import { buildReceiptPdf, type ReceiptAssets, type ReceiptData } from '@/lib/utils/receipt';
+import { internRole } from '../../../../supabase/functions/_shared/email';
 import regularFont from '@/assets/fonts/manrope-400.woff?url';
 import mediumFont from '@/assets/fonts/manrope-500.woff?url';
 import boldFont from '@/assets/fonts/manrope-700.woff?url';
 
-// The company letterhead both documents are drawn on, hosted where the HTML templates already point.
-const LETTERHEAD_URL = 'https://res.cloudinary.com/uxbtmcpx/image/upload/v1790672578/Copy_of_Official_Letterhead.png';
+// The letterhead the HTML templates point at, delivered at A4 300 dpi so each PDF builds quickly.
+const LETTERHEAD_URL = 'https://res.cloudinary.com/uxbtmcpx/image/upload/w_2480/v1798803839/deboistech_letterhead.png';
 
 const BUCKET = 'documents';
 
@@ -49,15 +50,15 @@ function loadAssets(): Promise<DocumentAssets> {
 // The fee receipt: fonts and the logo, fetched once per session. It is built on each click and downloaded, never stored.
 let receiptAssets: Promise<ReceiptAssets> | undefined;
 export async function downloadFeeReceipt(data: ReceiptData): Promise<void> {
-  receiptAssets ??= Promise.all([fetchBytes(regularFont), fetchBytes(mediumFont), fetchBytes(boldFont), fetchBytes('/logo.png')])
-    .then(([regular, medium, bold, logo]) => ({ regular, medium, bold, logo }))
+  receiptAssets ??= Promise.all([fetchBytes(regularFont), fetchBytes(boldFont), fetchBytes('/logo.png')])
+    .then(([regular, bold, logo]) => ({ regular, bold, logo }))
     .catch((err) => {
       receiptAssets = undefined;
       throw err;
     });
   const bytes = await buildReceiptPdf(data, await receiptAssets);
   const slug = (text: string) => text.trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), `Fee-Receipt-${slug(data.receiptNo) || 'receipt'}-${slug(data.name)}.pdf`);
+  saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), `Fee-Receipt-${slug(data.studentId) || 'receipt'}-${slug(data.name)}.pdf`);
 }
 
 function saveBlob(blob: Blob, filename: string) {
@@ -79,7 +80,7 @@ export async function generateAndStoreDocument(
   student: Student,
   batch: Batch,
   dates: DocumentDates,
-): Promise<Pick<BatchStudentMapping, 'offer_letter_path' | 'cert_path'>> {
+): Promise<Partial<BatchStudentMapping>> {
   // A batch with no role yet falls back to the student's
   const role = batch.internship_role ?? student.internship_role;
   if (!role) throw new Error(`Set the internship role for ${batch.name} first`);
@@ -91,7 +92,7 @@ export async function generateAndStoreDocument(
 
   const bytes = await buildDocumentPdf(
     kind,
-    { name: student.name.trim(), code: student.student_code ?? '', role, startOn, endOn, letterOn },
+    { name: student.name.trim(), code: student.student_code ?? '', role: internRole(role), startOn, endOn, letterOn },
     await loadAssets(),
   );
   const file = new File([bytes as BlobPart], `${NAMES[kind]}-${student.student_code ?? student.id}.pdf`, { type: 'application/pdf' });
@@ -100,7 +101,11 @@ export async function generateAndStoreDocument(
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: true });
   if (error) throw techError(`Could not store the ${kind === 'offer_letter' ? 'offer letter' : 'certificate'}`, error.message);
 
-  const patch = { [PATH_COLUMN[kind]]: path };
+  // The dates are kept so the mail says what the PDF says
+  const patch = {
+    [PATH_COLUMN[kind]]: path,
+    ...(kind === 'offer_letter' ? { offer_start_on: dates.start } : { cert_start_on: dates.start, cert_end_on: dates.end }),
+  };
   ok(await supabase.from('batch_student_mapping').update(patch).eq('id', mapping.id), 'The document was stored but the record could not be updated');
   // The role just stamped becomes the student's own
   if (student.internship_role !== role) {
